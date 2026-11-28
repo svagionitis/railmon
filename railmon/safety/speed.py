@@ -579,4 +579,4 @@ def load_speed_limits(
 def load_slow_orders(path: Optional[str] = None) -> List[SlowOrder]:
     """Load active temporary slow orders (TSRs) from speed_limits.json."""
     _, orders = load_speed_limits(path=path)
-    return orders
+    return [t for t in orders if t.active]

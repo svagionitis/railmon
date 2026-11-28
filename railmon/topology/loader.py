@@ -62,9 +62,32 @@ def load_stations(path: Optional[str] = None) -> Dict[str, StationNode]:
 
 
 def load_tracks(path: Optional[str] = None) -> Dict[str, TrackPolyline]:
-    """Load and parse railway track polylines from JSON file."""
+    """Load and parse railway track polylines from JSON file.
+
+    Supports the canonical tracks.json schema ('corridors' with 'id' and
+    'segments') as well as legacy/fixture 'tracks' ('corridor_id', 'coordinates').
+    """
     data = _read_topology_json("tracks.json", path=path)
     tracks: Dict[str, TrackPolyline] = {}
+
+    corridors_list = data.get("corridors", [])
+    if corridors_list:
+        for item in corridors_list:
+            cid = str(item["id"])
+            cname = str(item.get("name", cid))
+            segments = item.get("segments", [])
+            if not segments or not segments[0]:
+                continue
+            primary_coords = [(float(pt[0]), float(pt[1])) for pt in segments[0]]
+            if len(primary_coords) >= 2:
+                tracks[cid] = TrackPolyline.from_coordinates(
+                    corridor_id=cid,
+                    name=cname,
+                    coords=primary_coords,
+                    double_track=bool(item.get("double_track", False)),
+                )
+        return tracks
+
     for item in data.get("tracks", []):
         coords = [(float(pt[0]), float(pt[1])) for pt in item.get("coordinates", [])]
         if len(coords) >= 2:

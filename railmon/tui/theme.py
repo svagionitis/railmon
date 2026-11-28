@@ -52,7 +52,7 @@ PAIR_STATUS_BAR = 15
 PAIR_CONNECTED = 16
 
 
-from railmon.domain.enums import ThemeProfile, get_next_theme as _domain_get_next_theme
+from railmon.domain.enums import ThemeProfile, get_next_theme
 
 
 @dataclass(frozen=True)
@@ -322,14 +322,6 @@ def get_theme_spec(profile: ThemeProfile) -> ThemeSpec:
     if not isinstance(profile, ThemeProfile):
         raise TypeError(f"Expected ThemeProfile enum, got {type(profile).__name__}: {profile}")
     return THEME_REGISTRY[profile]
-
-
-def get_next_theme(current: ThemeProfile) -> ThemeProfile:
-    """Return next sequential theme profile in cycle order."""
-    if not isinstance(current, ThemeProfile):
-        raise TypeError(f"Expected ThemeProfile enum, got {type(current).__name__}: {current}")
-    idx = THEME_ORDER.index(current)
-    return THEME_ORDER[(idx + 1) % len(THEME_ORDER)]
 
 
 def parse_theme_name(name: Optional[str]) -> Optional[ThemeProfile]:

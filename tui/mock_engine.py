@@ -1,12 +1,13 @@
 """Backwards-compatible shim re-exporting railmon.tui.mock_engine."""
 
+from pathlib import Path
+
 from railmon.tui.mock_engine import (
     dataclass,
     field,
     datetime,
     timezone,
     Enum,
-    Path,
     Any,
     Dict,
     Generator,

@@ -6,6 +6,7 @@ from railmon.ingestion.cab_launcher import (
     launch_cab_stream,
     launch_detached_player,
     sanitize_train_identifier,
+    validate_cab_train_identifier,
     validate_stream_url,
 )
 from railmon.ingestion.client import (
@@ -40,5 +41,6 @@ __all__ = [
     "parse_retry_after",
     "sanitize_train_identifier",
     "validate_base_url",
+    "validate_cab_train_identifier",
     "validate_stream_url",
 ]

@@ -18,6 +18,7 @@ from railmon.domain.logging import (
     MAX_LOG_BYTES,
     _ensure_secure_log_path,
     install_signal_handlers,
+    is_tty_supported,
     resolve_default_log_path,
     setup_logging,
 )
@@ -70,6 +71,7 @@ __all__ = [
     "SSEEventType",
     "SSEFrame",
     "TelemetrySource",
+    "ThemeProfile",
     "TrainHistoryPoint",
     "TrainPosition",
     "__author__",
@@ -82,7 +84,9 @@ __all__ = [
     "_safe_optional_int",
     "_safe_optional_str",
     "get_athens_tz",
+    "get_next_theme",
     "install_signal_handlers",
+    "is_tty_supported",
     "resolve_default_log_path",
     "setup_logging",
 ]

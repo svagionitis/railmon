@@ -191,7 +191,7 @@ class WebMapServer(BoundedHTTPServer):
         launcher_thread.start()
 
 
-def install_signal_handlers(
+def install_web_signal_handlers(
     server: WebMapServer,
     on_exit_callback: Optional[Callable[[], None]] = None,
 ) -> None:
@@ -214,3 +214,7 @@ def install_signal_handlers(
     except (ValueError, AttributeError):
         # signal registration fails if not on main thread (e.g. unit tests)
         logger.debug("Signal handlers skipped (not running on main thread)")
+
+
+# Backward-compatible alias (distinct from railmon.domain.logging.install_signal_handlers)
+install_signal_handlers = install_web_signal_handlers

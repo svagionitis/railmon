@@ -52,6 +52,8 @@ from railmon.safety.speed import (
     _is_point_on_polyline,
     _resolve_speed_corridor_rule,
     evaluate_train_speed,
+    load_slow_orders,
+    load_speed_limits,
     parse_speed_limits_json,
 )
 
@@ -102,6 +104,8 @@ __all__ = [
     "evaluate_train_conflicts",
     "evaluate_train_speed",
     "find_station_passing_meet",
+    "load_slow_orders",
+    "load_speed_limits",
     "parse_speed_limits_json",
     "project_point_to_corridor_chainage",
 ]

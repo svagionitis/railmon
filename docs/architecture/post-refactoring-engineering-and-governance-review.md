@@ -3,7 +3,7 @@
 > **Date:** 2026-11-28  
 > **Baseline Commits Reviewed:** `1169419` (Phase 3 Architectural Decomposition & CI Gates / `P2-6`) and `53fea86` (C4 Architecture Models)  
 > **Prior Baseline:** [`codebase-architecture-review.md`](./codebase-architecture-review.md) (pre-Phase 3)  
-> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Section 2 (`H-1`–`H-3`, `M-1`–`M-3`, `L-1`–`L-2`)** remains open for code deduplication & CI hardening.  
+> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Finding `H-1` — RESOLVED via [`P1-15`](../plans/fixes/p1/p1-15-h1-split-brain-types-and-deduplication-plan.md)** (`0 DEDUP-01` findings). Remaining open findings: **`H-2`–`H-3`, `M-1`–`M-3`, `L-1`–`L-2`**.  
 > **Scope:** Full refactored `railmon/` 4-layer package hierarchy, legacy compatibility shims, packaging (`pyproject.toml`), CI workflow (`.github/workflows/ci.yml`), AST governance tooling (`scripts/check_architecture.py`, `safety_ast_audit.py`), and `.agents/rules/` + `.agents/skills/` engineering standards.
 
 ---

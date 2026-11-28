@@ -457,7 +457,7 @@ def run_slow_orders_mode(args: argparse.Namespace) -> int:
     Returns:
         Exit code: 0 on clean execution.
     """
-    from railmon.tui.mock_engine import load_slow_orders
+    from railmon.safety import load_slow_orders
     from railmon.cli.formatters.tables import format_slow_orders_table
 
     is_ascii = bool(getattr(args, "ascii", False))
@@ -607,7 +607,7 @@ def run_conflicts_mode(args: argparse.Namespace) -> int:
         Exit code: 0 on clean execution.
     """
     from railmon.safety import evaluate_train_conflicts, ConflictSeverity
-    from railmon.tui.mock_engine import load_stations, load_tracks
+    from railmon.topology import load_stations, load_tracks
     from railmon.cli.formatters.tables import format_conflict_table, format_conflict_json
 
     is_ascii = bool(getattr(args, "ascii", False))

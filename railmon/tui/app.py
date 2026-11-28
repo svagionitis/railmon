@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
+from railmon.domain import is_tty_supported
 from railmon.topology.station_names import (
     resolve_timetable_station_name,
     transliterate_greek_to_latin,
@@ -34,6 +35,12 @@ from railmon.storage.repository import (
 )
 from railmon.topology import (
     InfrastructureFeature,
+    StationNode,
+    TrackPolyline,
+    load_infrastructure,
+    load_stations,
+    load_tracks,
+    snap_to_track_network,
 )
 from railmon.tui.canvas import (
     BoundingBox,
@@ -48,13 +55,7 @@ from railmon.tui.canvas import (
     haversine_distance_km,
 )
 from railmon.tui.mock_engine import (
-    StationNode,
-    TrackPolyline,
     generate_mock_train_schedule,
-    load_infrastructure,
-    load_stations,
-    load_tracks,
-    snap_to_track_network,
 )
 from railmon.tui.renderer import (
     HelpOverlay,
@@ -1908,16 +1909,6 @@ class TUIApp:
                 curses.curs_set(1)  # Restore cursor visibility
             except curses.error:
                 pass
-
-
-def is_tty_supported() -> bool:
-    """Validate whether stdout supports interactive full-screen curses rendering.
-
-    Returns:
-        bool: True if sys.stdout is an interactive terminal with an active TTY;
-              False if redirected to a pipe, regular file, or null device.
-    """
-    return bool(hasattr(sys.stdout, "isatty") and sys.stdout.isatty())
 
 
 def run_tui(

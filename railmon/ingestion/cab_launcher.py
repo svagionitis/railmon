@@ -39,14 +39,14 @@ def validate_stream_url(url: str) -> str:
     return clean_url
 
 
-def sanitize_train_identifier(identifier: str) -> str:
-    """Sanitize train number or identifier against command injection.
+def validate_cab_train_identifier(identifier: str) -> str:
+    """Validate train number or identifier against command injection.
 
     Args:
         identifier: Train number or identifier string.
 
     Returns:
-        Sanitized train number string.
+        Validated train number string.
 
     Raises:
         ValueError: If train number contains illegal characters or is empty.
@@ -57,6 +57,10 @@ def sanitize_train_identifier(identifier: str) -> str:
             f"Invalid train identifier: '{identifier}'. Must be 1-32 alphanumeric characters, dashes, or spaces."
         )
     return clean_id
+
+
+# Backward-compatible alias (distinct from railmon.storage.exporters.sanitize_train_identifier)
+sanitize_train_identifier = validate_cab_train_identifier
 
 
 def detect_video_player(preferred_player: Optional[str] = None) -> Tuple[str, Optional[str]]:
@@ -209,7 +213,7 @@ def launch_cab_stream(
 
     try:
         url = validate_stream_url(stream_info.playlist_url)
-        train_num = sanitize_train_identifier(stream_info.train_number)
+        train_num = validate_cab_train_identifier(stream_info.train_number)
     except ValueError as exc:
         return (False, "invalid", str(exc))
 

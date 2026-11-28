@@ -146,3 +146,13 @@ def install_signal_handlers(
                 signal.signal(sig, prev)
             except (OSError, ValueError):
                 pass
+
+
+def is_tty_supported() -> bool:
+    """Validate whether stdout supports interactive full-screen curses rendering.
+
+    Returns:
+        bool: True if sys.stdout is an interactive terminal with an active TTY;
+              False if redirected to a pipe, regular file, or null device.
+    """
+    return bool(hasattr(sys.stdout, "isatty") and sys.stdout.isatty())

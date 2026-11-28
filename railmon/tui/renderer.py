@@ -7,14 +7,15 @@ telemetry inspection panels.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timezone
 from enum import Enum, auto
 import curses
 import math
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 import unicodedata
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from railmon.domain.timezone import ATHENS_TZ as _ATHENS_TZ
 
 from railmon.safety import (
     ConflictAlert,
@@ -27,7 +28,14 @@ from railmon.safety import (
 from railmon.topology import (
     InfrastructureFeature,
     InfrastructureType,
+    StationNode,
+    TrackPolyline,
+    build_station_index,
+    calculate_bearing,
     detect_train_tunnel,
+    load_infrastructure,
+    normalize_station_key,
+    snap_to_track_network,
 )
 from railmon.tui.canvas import (
     BrailleCanvas,
@@ -36,15 +44,6 @@ from railmon.tui.canvas import (
     SCALE_BAR_INTERVALS_KM,
     ScaleBarSpec,
     haversine_distance_km,
-)
-from railmon.tui.mock_engine import (
-    StationNode,
-    TrackPolyline,
-    build_station_index,
-    calculate_bearing,
-    load_infrastructure,
-    normalize_station_key,
-    snap_to_track_network,
 )
 from railmon.store import (
     BreadcrumbMode,
@@ -104,24 +103,6 @@ class PlaybackState(Enum):
 # Minimum terminal geometry requirements
 MIN_COLS = 80
 MIN_ROWS = 24
-
-# Curses color pair indices
-PAIR_DEFAULT = 1
-PAIR_HEADER = 2
-PAIR_BORDER = 3
-PAIR_TRACK = 4
-PAIR_STATION = 5
-PAIR_STATION_DIM = 6
-PAIR_TRAIN_ON_TIME = 7
-PAIR_TRAIN_WARN = 8
-PAIR_TRAIN_ALERT = 9
-PAIR_TRAIN_PROAST = 10
-PAIR_TRAIN_FREIGHT = 11
-PAIR_TRAIN_HALTED = 12
-PAIR_ROSTER_SELECT = 13
-PAIR_TRAIL = 14
-PAIR_STATUS_BAR = 15
-PAIR_CONNECTED = 16
 
 # Directional compass glyphs and bearings
 HEADING_GLYPHS = ("▲", "◥", "►", "◢", "▼", "◣", "◄", "◤")
@@ -942,17 +923,6 @@ def _natural_train_id_sort_key(train_number: str, train_id: str) -> Tuple[int, s
     if digits:
         return (0, f"{int(digits):010d}_{tn}")
     return (1, tn or train_id)
-
-
-def _resolve_renderer_athens_tz() -> tzinfo:
-    """Resolve Europe/Athens tzinfo with UTC+2 fallback when tzdata is absent."""
-    try:
-        return ZoneInfo("Europe/Athens")
-    except (ZoneInfoNotFoundError, KeyError, OSError):
-        return timezone(timedelta(hours=2))
-
-
-_ATHENS_TZ: tzinfo = _resolve_renderer_athens_tz()
 
 
 def _format_athens_hhmm(iso_ts: Optional[str], include_tz: bool = True) -> str:

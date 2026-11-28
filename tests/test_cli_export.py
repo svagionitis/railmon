@@ -92,7 +92,7 @@ class TestCliExportGtfsRt(unittest.TestCase):
     def test_tty_binary_guard_blocks_raw_pb_to_terminal(self):
         """TC-CLI-GTFS-05: Refuses raw binary protobuf to interactive TTY unless --out - is given."""
         stderr = io.StringIO()
-        with mock.patch.object(train_tracker, "is_tty_supported", return_value=True):
+        with mock.patch("railmon.cli.commands.daemons.is_tty_supported", return_value=True):
             with contextlib.redirect_stderr(stderr):
                 rc = train_tracker.main(["export", "--gtfs-rt", "--demo"])
         self.assertEqual(rc, 2)

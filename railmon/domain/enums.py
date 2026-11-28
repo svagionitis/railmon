@@ -85,8 +85,7 @@ _THEME_CYCLE_ORDER: Tuple[ThemeProfile, ...] = (
 
 def get_next_theme(current: ThemeProfile) -> ThemeProfile:
     """Return the next theme profile in the deterministic cycle order."""
-    try:
-        idx = _THEME_CYCLE_ORDER.index(current)
-        return _THEME_CYCLE_ORDER[(idx + 1) % len(_THEME_CYCLE_ORDER)]
-    except ValueError:
-        return ThemeProfile.AZURE
+    if not isinstance(current, ThemeProfile):
+        raise TypeError(f"Expected ThemeProfile enum, got {type(current).__name__}: {current}")
+    idx = _THEME_CYCLE_ORDER.index(current)
+    return _THEME_CYCLE_ORDER[(idx + 1) % len(_THEME_CYCLE_ORDER)]

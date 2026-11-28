@@ -19,19 +19,11 @@ from railmon.domain import (
     TelemetrySource,
     TrainPosition,
     install_signal_handlers,
+    is_tty_supported,
 )
 from railmon.ingestion import BASE_URL, RailwayGovClient
 
 logger = logging.getLogger("railmon.train_tracker")
-
-def is_tty_supported() -> bool:
-    """Validate whether stdout supports interactive full-screen curses rendering.
-
-    Returns:
-        bool: True if sys.stdout is an interactive terminal with an active TTY;
-              False if redirected to a pipe, regular file, or null device.
-    """
-    return bool(hasattr(sys.stdout, "isatty") and sys.stdout.isatty())
 
 
 def _normalize_mode_enums(
@@ -221,7 +213,7 @@ def run_tui_mode(
         import curses
         from railmon.tui.app import run_tui
         from railmon.tui.canvas import is_utf8_supported
-        from railmon.tui.mock_engine import load_stations, load_tracks
+        from railmon.topology import load_stations, load_tracks
         from railmon.store import TrainStateStore
     except (ImportError, ModuleNotFoundError) as err:
         err_name = getattr(err, "name", None)

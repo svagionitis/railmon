@@ -12,6 +12,7 @@ from railmon.http.web.assets import (
 from railmon.http.web.daemon import (
     WebMapServer,
     install_signal_handlers,
+    install_web_signal_handlers,
 )
 from railmon.http.web.handler import (
     WebMapRequestHandler,
@@ -51,4 +52,5 @@ __all__: List[str] = [
     "get_geojson_asset",
     "get_spa_html",
     "install_signal_handlers",
+    "install_web_signal_handlers",
 ]

@@ -3,11 +3,9 @@ Terminal output formatters and text table renderers for railmon CLI commands.
 Zero external dependencies; pure Python standard library.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-import unicodedata
-import zoneinfo
 
 from railmon.storage.models import (
     BottleneckNode,
@@ -23,137 +21,14 @@ from railmon.storage.models import (
     TripSummary,
 )
 
-from railmon.domain.timezone import ATHENS_TZ
 from railmon.topology.station_names import (
     _GREEK_TO_LATIN_MAP,
     _STATION_INDEX_CACHE,
     _get_station_index,
+    format_timetable_time,
     resolve_timetable_station_name,
     transliterate_greek_to_latin,
 )
-
-
-def format_timetable_time(raw_time: Any, empty_dash: str = "--:--") -> str:
-    """Parse raw timestamp or clock string and format into 'HH:MM' in Europe/Athens time.
-
-    Supports:
-    - ISO 8601 strings (e.g. '2026-11-21T21:37:00.000Z', '2026-11-21T21:37:00+00:00')
-    - Simple clock strings (e.g. '14:30', '14:30:00')
-    - Unix epoch timestamps (int / float)
-
-    Args:
-        raw_time: Input time representation or None.
-        empty_dash: Fallback string for missing/null values.
-
-    Returns:
-        Formatted 'HH:MM' string in Europe/Athens local time.
-    """
-    if not raw_time or str(raw_time).lower() in ("none", "null", ""):
-        return empty_dash
-
-    s = str(raw_time).strip()
-
-    # 1. If already 'HH:MM'
-    if len(s) == 5 and s[2] == ":" and s[:2].isdigit() and s[3:].isdigit():
-        return s
-
-    # 2. If 'HH:MM:SS'
-    if len(s) == 8 and s[2] == ":" and s[5] == ":" and s[:2].isdigit():
-        return s[:5]
-
-    # 3. Parse ISO 8601 string
-    try:
-        clean_s = s.replace("Z", "+00:00")
-        if "T" in clean_s or " " in clean_s:
-            dt = datetime.fromisoformat(clean_s)
-            if dt.tzinfo is not None:
-                dt_athens = dt.astimezone(ATHENS_TZ)
-            else:
-                dt_athens = dt.replace(tzinfo=timezone.utc).astimezone(ATHENS_TZ)
-            return dt_athens.strftime("%H:%M")
-    except (ValueError, TypeError, OSError):
-        pass
-
-    # 4. Fallback for strings containing 'T' if fromisoformat failed
-    if "T" in s:
-        part = s.split("T")[-1].replace("Z", "").strip()
-        if len(part) >= 5 and part[2] == ":" and part[:2].isdigit() and part[3:5].isdigit():
-            return part[:5]
-
-    return empty_dash
-
-
-def resolve_timetable_station_name(
-    stop: Any,
-    is_ascii: bool = False,
-    empty_dash: str = "—",
-    single_name: bool = False,
-) -> str:
-    """Extract and format the calling station name for a timetable stop record.
-
-    Cross-references raw stop payload keys ('name', 'stationName', 'stationNameGreek', etc.)
-    against known stations in stations.json to provide accurate English and Greek names,
-    with automatic Latin transliteration for ASCII purity.
-
-    Args:
-        stop: Stop dictionary or TimetableStopDTO instance.
-        is_ascii: True if output must be strictly 7-bit ASCII.
-        empty_dash: Placeholder for missing names.
-        single_name: True if only a single English/Latin name should be returned.
-
-    Returns:
-        Formatted station name string.
-    """
-    en: Optional[str] = None
-    el: Optional[str] = None
-    name: Optional[str] = None
-
-    if isinstance(stop, dict):
-        en = stop.get("stationNameEnglish") or stop.get("station_name_en")
-        el = stop.get("stationNameGreek") or stop.get("station_name_el") or stop.get("name")
-        name = stop.get("name") or stop.get("stationName") or stop.get("station_name")
-        stn_obj = stop.get("station")
-        if isinstance(stn_obj, dict):
-            en = en or stn_obj.get("nameEnglish") or stn_obj.get("name_en")
-            el = el or stn_obj.get("nameGreek") or stn_obj.get("name_el") or stn_obj.get("name")
-        stn_id_obj = stop.get("stationId")
-        if isinstance(stn_id_obj, dict):
-            names_obj = stn_id_obj.get("names", {})
-            if isinstance(names_obj, dict):
-                en = en or names_obj.get("en")
-                el = el or names_obj.get("el") or names_obj.get("default")
-            name = name or stn_id_obj.get("name")
-    else:
-        en = getattr(stop, "station_name_en", None)
-        el = getattr(stop, "station_name_el", None)
-        name = getattr(stop, "station_name", None) or getattr(stop, "name", None)
-
-    # Cross-reference against stations.json index if English name is missing
-    if not en and (el or name):
-        from railmon.topology import normalize_station_key
-
-        stn_idx = _get_station_index()
-        for candidate in (el, name):
-            if candidate and isinstance(candidate, str):
-                matched = stn_idx.get(normalize_station_key(candidate))
-                if matched:
-                    en = matched.name_en
-                    if not el:
-                        el = matched.name_el
-                    break
-
-    # If still not found and in ASCII mode or single_name mode, transliterate
-    if not en and (el or name):
-        en = transliterate_greek_to_latin(str(el or name or ""))
-
-    if is_ascii or single_name:
-        resolved = en or transliterate_greek_to_latin(str(el or name or "")) or empty_dash
-        return transliterate_greek_to_latin(resolved) if is_ascii else resolved
-
-    if en and el and en != el:
-        return f"{en} / {el}"
-
-    return en or el or name or empty_dash
 
 
 def format_file_size(size_bytes: int) -> str:
