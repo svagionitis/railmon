@@ -12,7 +12,7 @@ Profiles heap memory, queue growth, and object lifecycles during simulated high-
 
 ## When to Apply
 - Before tagging releases intended for continuous background daemon usage.
-- After modifying internal queueing logic in `storage/recorder.py` or cache retention in `tui/state.py`.
+- After modifying internal queueing logic in `railmon/storage/recorder.py` or cache retention in `railmon/store/telemetry_store.py`.
 - When diagnosing suspected memory leaks or sluggish performance over extended runtimes.
 
 ## Profiling Procedure
@@ -22,8 +22,8 @@ Run a simulated high-throughput ingestion test using `tracemalloc`:
 ```bash
 python -c "
 import tracemalloc, time, tempfile, os
-from storage.db import Database
-from storage.recorder import TelemetryRecorder, RecorderConfig
+from railmon.storage.db import Database
+from railmon.storage.recorder import TelemetryRecorder, RecorderConfig
 from scripts.benchmark_storage import _make_bench_position
 
 tracemalloc.start()

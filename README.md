@@ -49,8 +49,8 @@ Ensure you have Python 3.10 or higher installed:
 git clone https://github.com/svagionitis/railmon.git
 cd railmon
 
-# Make railmon executable
-chmod +x railmon
+# Make POSIX launcher executable
+chmod +x bin/railmon
 
 # Pure standard library - no external packages required!
 # (On minimal/stripped distributions like Debian minimal or Alpine, ensure python3-curses is installed:
@@ -280,6 +280,7 @@ curl http://127.0.0.1:8085/gtfs-rt/feed.json
 - [`docs/architecture/architecture.md`](./docs/architecture/architecture.md): In-depth architectural analysis and reverse engineering report of the `railway.gov.gr` platform.
 - [`docs/architecture/railway-gov-gr-api-reference.md`](./docs/architecture/railway-gov-gr-api-reference.md): Detailed `railway.gov.gr` REST, GeoJSON MSD, SSE streaming, media proxy, and auth API reference.
 - [`docs/architecture/tui-feature-enhancements.md`](./docs/architecture/tui-feature-enhancements.md): Interactive, analytical, and geospatial Curses TUI feature enhancement specification.
+- [`docs/architecture/post-refactoring-engineering-and-governance-review.md`](./docs/architecture/post-refactoring-engineering-and-governance-review.md): Post-Phase 3 senior engineering review, remaining deduplication findings, and `.agents/` Python governance suite (`25` rules, `16` skills).
 - [`tests/`](./tests): Comprehensive automated test suite (1,085+ tests).
 
 ---
@@ -290,7 +291,7 @@ curl http://127.0.0.1:8085/gtfs-rt/feed.json
 python3 -m unittest discover -s tests
 python3 scripts/check_architecture.py --strict
 python3 .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict
-```
+python3 .agents/skills/refactor-and-dedup-auditor/scripts/refactor_dedup_audit.py
 ```
 
 ---

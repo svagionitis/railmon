@@ -8,7 +8,7 @@ This document sets security baselines for `railmon`. Because `railmon` processes
 - **SSRF & URL Whitelisting:** The client must only connect to trusted, hardcoded domain endpoints (`railway.gov.gr`). Do not accept arbitrary external URLs from CLI arguments or environment variables without hostname whitelisting.
 
 ## 2. Database & SQL Injection Prevention
-- **100% Parameterized Queries:** All SQL statements in `storage/` must use parameterized placeholders (`?`). String interpolation, format strings (`f"SELECT ... WHERE id = '{param}'"`), or manual concatenation are strictly prohibited for database queries.
+- **100% Parameterized Queries:** All SQL statements in `railmon/storage/` must use parameterized placeholders (`?`). String interpolation, format strings (`f"SELECT ... WHERE id = '{param}'"`), or manual concatenation are strictly prohibited for database queries.
 - **Table & Column Identifier Safeguards:** Where table names or sort orders are dynamic, validate them against an explicit set of allowed enum values before execution.
 
 ## 3. Filesystem Permissions & Multi-User Privacy

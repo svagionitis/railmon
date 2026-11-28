@@ -17,52 +17,55 @@ Automates execution of all code quality, type safety, test coverage, and style c
 
 ## Quality Checks Procedure
 
-### 0. MISRA / AUTOSAR / NASA JPL Static Safety AST Gate
-Run the zero-dependency static safety AST auditor first:
+### 0. Architecture & MISRA / AUTOSAR / NASA JPL Static Safety AST Gates
+Run both zero-dependency AST gates first:
 ```bash
-python3 .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py
+python scripts/check_architecture.py --strict
+python .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict
 ```
 **Pass Criteria:**
-- Zero safety rule errors (`PY-MISRA-01` through `PY-MISRA-10`).
+- Zero 4-layer architecture/acyclicity violations.
+- Zero safety rule errors or warnings (`PY-MISRA-01` through `PY-MISRA-10`).
 
 ### 1. Test Suite & Coverage Verification
 Run the complete unit and integration test suite:
 ```bash
-# Using pytest with coverage (when dependencies are installed):
-pytest tests/ -v --cov=. --cov-report=term-missing
+# Using pytest with coverage (when dev dependencies are installed):
+pytest --cov=railmon --cov-report=term-missing
 # Or using standard library unittest runner (zero-dependency environment):
-python -m unittest discover tests -v
+python -m unittest discover -s tests
 ```
 **Pass Criteria:**
 - 100% test pass rate (0 failures, 0 errors).
 - No regression in branch or line coverage.
 
 ### 2. Static Type Checking with MyPy
-Ensure type safety across the entire codebase:
+Run strict type checking using the configuration in `pyproject.toml`:
 ```bash
-mypy --config-file .editorconfig train_tracker.py storage/ tui/ tests/
+mypy --strict railmon/domain scripts/check_architecture.py
 ```
-*(If no specific mypy configuration exists, run `mypy train_tracker.py`)*
 
 **Pass Criteria:**
 - Zero type errors reported.
 - All public function arguments and return types must be fully typed.
 
-### 3. Style & PEP 8 Linting with Flake8
-Run flake8 to detect formatting issues, unused imports, or potential bugs:
+### 3. Linting & Security with Ruff / Flake8 / Bandit
+Run static linters and security checks over `railmon/`, `scripts/`, and `tests/`:
 ```bash
-flake8 train_tracker.py storage/ tui/ tests/ --max-line-length=100 --extend-ignore=E203,W503
+ruff check railmon scripts tests
+bandit -r railmon -c pyproject.toml
+flake8 railmon scripts tests --max-line-length=100 --extend-ignore=E203,W503
 ```
 **Pass Criteria:**
-- Zero flake8 warnings or errors.
+- Zero warnings or errors.
 
 ### 4. Code Formatting Check with Black
 Verify that code conforms to the standard black code style:
 ```bash
-black --check --diff train_tracker.py storage/ tui/ tests/
+black --check --diff railmon scripts tests
 ```
 **Pass Criteria:**
-- Clean diff (no reformatting required). If formatting errors occur, run `black train_tracker.py storage/ tui/ tests/` to fix.
+- Clean diff (no reformatting required). If formatting errors occur, run `black railmon scripts tests` to fix.
 
 ## Reporting Results
 Summarize the pass/fail status of each gate:

@@ -10,15 +10,15 @@ Releases must follow the `MAJOR.MINOR.PATCH` format:
 
 ## 2. Single-Source Versioning
 - The canonical application version string must reside in a single location:
-  `train_tracker.py` as `__version__ = "X.Y.Z"`.
-- Packaging files (`pyproject.toml`, `setup.py`) and CLI flags (`railmon --version`) must dynamically read or reference this single source of truth to avoid version drift.
+  [`railmon/domain/_version.py`](../../railmon/domain/_version.py) as `__version__ = "X.Y.Z"`.
+- Packaging metadata ([`pyproject.toml`](../../pyproject.toml) dynamic version attribute) and CLI flags (`railmon --version`, `python -m railmon --version`) must dynamically read this single source of truth to avoid version drift.
 
 ## 3. Backward-Compatible Upstream Parsing
 - The Hellenic Railways API (`railway.gov.gr`) is an external government service that may alter or extend its JSON payload schemas without prior notice.
 - **Forward & Backward Tolerance:** New fields added upstream must never cause existing clients to crash. Deprecated fields removed upstream must fail gracefully with sensible fallbacks (`None`, `0`, or `""`).
 
 ## 4. Database Schema Migration Integrity
-- Never drop existing SQLite telemetry tables or columns without an automated migration step in `storage/schema.py`.
+- Never drop existing SQLite telemetry tables or columns without an automated migration step in [`railmon/storage/schema.py`](../../railmon/storage/schema.py).
 - Schema changes must:
   1. Increment `PRAGMA user_version`.
   2. Provide a migration script that executes inside an explicit transaction (`BEGIN IMMEDIATE`).

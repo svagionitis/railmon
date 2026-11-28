@@ -11,7 +11,7 @@ description: >-
 Validates that `railmon`'s SQLite persistence layer supports hot online backups without service interruption and executes zero-downtime database schema upgrades.
 
 ## When to Apply
-- When altering schemas, constraints, or table structures in `storage/schema.py`.
+- When altering schemas, constraints, or table structures in `railmon/storage/schema.py`.
 - When adding or modifying backup routines or CLI export utilities.
 - Prior to deploying new software versions to environments with existing historical database files.
 
@@ -22,8 +22,8 @@ Validate that SQLite's online backup API operates safely concurrently with high-
 ```bash
 python -c "
 import sqlite3, tempfile, os, time, threading
-from storage.db import Database
-from storage.schema import init_db
+from railmon.storage.db import Database
+from railmon.storage.schema import init_db
 
 # Create active WAL database
 with tempfile.TemporaryDirectory() as tmp:
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
 1. Open an existing older database version or test fixture.
 2. Run database initialization:
    ```bash
-   python -c "from storage.db import Database; db = Database('storage/railmon.db'); db.init_schema()"
+   python -c "from railmon.storage.db import Database; db = Database('railmon.db'); db.init_schema()"
    ```
 3. Run initialization a second time against the same file.
 4. **Pass Criteria:**

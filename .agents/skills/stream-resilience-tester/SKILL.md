@@ -11,7 +11,7 @@ description: >-
 Validates the fault tolerance of `railmon`'s live telemetry ingestion engine against hostile or degraded network conditions without hitting upstream production servers.
 
 ## When to Apply
-- Modifying `RailwayGovClient.stream_train_positions` or upstream HTTP connection logic in `train_tracker.py`.
+- Modifying `RailwayGovClient.stream_train_positions` or upstream HTTP connection logic in `railmon/ingestion/client.py` or `railmon/ingestion/workers.py`.
 - Altering retry intervals, backoff factors, or timeout handlers.
 - Testing client behavior under upstream HTTP errors (429 Rate Limited, 502 Bad Gateway, 503 Service Unavailable).
 

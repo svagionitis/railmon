@@ -80,14 +80,14 @@ All file references, hyperlinked code spans, and paths embedded in Markdown docu
 - **Zero `file://` URIs:** Never include `file:///...` links in repository Markdown files.
 - **Zero Workstation Absolute Paths:** Never include machine-specific paths (`C:\...`, `/home/<user>/...`, `/Users/<user>/...`).
 - **Relative to Document Directory:** Calculate every path relative to the directory containing the Markdown file:
-  - From `docs/architecture.md` referencing `train_tracker.py`: `../train_tracker.py`
-  - From `docs/architecture.md` referencing `storage/db.py`: `../storage/db.py`
+  - From `docs/architecture.md` referencing `railmon/cli/main.py`: `../railmon/cli/main.py`
+  - From `docs/architecture.md` referencing `railmon/storage/db.py`: `../railmon/storage/db.py`
   - From `docs/sub/topic.md` referencing `docs/architecture.md`: `../architecture.md`
-  - From `README.md` referencing `train_tracker.py`: `./train_tracker.py`
+  - From `README.md` referencing `railmon/cli/main.py`: `./railmon/cli/main.py`
 
 ### B. Link Format
 ```markdown
-[train_tracker.py](../train_tracker.py#L90-L150)
-[storage/repository.py](../storage/repository.py)
+[railmon/cli/main.py](../railmon/cli/main.py#L1-L60)
+[railmon/storage/repository.py](../railmon/storage/repository.py)
 [docs/architecture.md](./architecture.md)
 ```

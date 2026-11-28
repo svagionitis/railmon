@@ -11,8 +11,8 @@ description: >-
 Validates the robustness of `railmon`'s curses-based terminal UI across different terminal geometries, character encodings, and color capability levels.
 
 ## When to Apply
-- Modifying canvas rendering in `tui/renderer.py` or event loop handling in `tui/app.py`.
-- Altering Braille drawing algorithms or corridor track projection in `tui/geo.py`.
+- Modifying canvas rendering in `railmon/tui/renderer.py` or event loop handling in `railmon/tui/app.py`.
+- Altering Braille drawing algorithms or corridor track projection in `railmon/tui/canvas.py` or `railmon/topology/geometry.py`.
 - Validating rendering on constrained terminal environments (serial consoles, SSH clients, minimal containers).
 
 ## Test Procedures

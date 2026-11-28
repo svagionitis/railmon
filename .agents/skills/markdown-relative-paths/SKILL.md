@@ -21,10 +21,10 @@ Ensures all Markdown links, diagram labels, and repository file references in ch
 
 ### 1. Compute Relative Link Targets from the Document's Directory
 Determine the directory depth $d$ of the Markdown file relative to the repository root:
-- **`d = 0` (`README.md`)**: Prefix repo paths with `./` (e.g., `./train_tracker.py`, `./docs/architecture.md`).
+- **`d = 0` (`README.md`)**: Prefix repo paths with `./` (e.g., `./railmon/cli/main.py`, `./docs/architecture.md`).
 - **`d = 1` (`docs/<doc>.md`)**:
   - Sibling doc in `docs/`: `./<other>.md`
-  - Repo directories & root files (`train_tracker.py`, `storage/`, `tests/`): `../<file>`, `../<dir>/<file>`
+  - Repo directories & root files (`railmon/`, `scripts/`, `tests/`): `../<file>`, `../<dir>/<file>`
 - **`d = 2` (`docs/<subdir>/<doc>.md`)**:
   - Sibling doc in same subdir: `./<other>.md`
   - Parent `docs/` file: `../<other>.md`
@@ -32,14 +32,14 @@ Determine the directory depth $d$ of the Markdown file relative to the repositor
 
 Preserve line-number anchors (`#L10-L25`) when converting links:
 ```markdown
-[`RailwayGovClient.stream_train_positions`](../train_tracker.py#L90-L150)
-[`Database`](../storage/db.py#L31-L80)
+[`RailwayGovClient.stream_train_positions`](../railmon/ingestion/client.py#L758-L820)
+[`Database`](../railmon/storage/db.py#L31-L80)
 ```
 
 ### 2. Relative Paths in Diagrams & Tables
 When labeling boxes in ASCII or Mermaid diagrams, use document-relative or repo-root relative paths:
-- In ASCII diagrams: `../storage/db.py` or `storage/db.py`
-- In Mermaid labels: `A["storage/recorder.py"]`
+- In ASCII diagrams: `../railmon/storage/db.py` or `railmon/storage/db.py`
+- In Mermaid labels: `A["railmon/storage/recorder.py"]`
 
 ### 3. Convert Existing Absolute / `file://` Links
 Order replacements from most specific (deepest shared directory) to least specific (repo root):

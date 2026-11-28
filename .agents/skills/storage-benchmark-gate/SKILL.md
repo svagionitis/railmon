@@ -12,8 +12,8 @@ description: >-
 Evaluates the persistence layer of `railmon` to prevent performance regressions in high-volume telemetry ingestion, deadband filtering, and time-series query latency.
 
 ## When to Apply
-- After modifying database schema or indexing in `storage/schema.py`.
-- After altering transaction batching or deadband filtering in `storage/recorder.py` or `storage/filter.py`.
+- After modifying database schema or indexing in `railmon/storage/schema.py`.
+- After altering transaction batching or deadband filtering in `railmon/storage/recorder.py` or `railmon/storage/filter.py`.
 - Prior to major version releases to establish empirical performance baselines.
 
 ## Execution Procedure
@@ -48,7 +48,7 @@ pytest tests/test_storage_benchmarks.py -v
 ### 4. Database Integrity Verification
 Verify that WAL mode and database integrity remain pristine after high-load operations:
 ```bash
-python -c "import sqlite3; conn = sqlite3.connect('storage/railmon.db'); print(conn.execute('PRAGMA integrity_check').fetchall()); print(conn.execute('PRAGMA journal_mode').fetchall())"
+python -c "import sqlite3; conn = sqlite3.connect('railmon.db', timeout=5.0); print(conn.execute('PRAGMA integrity_check').fetchall()); print(conn.execute('PRAGMA journal_mode').fetchall())"
 ```
 **Pass Criteria:**
 - `[('ok',)]` returned for `integrity_check`.

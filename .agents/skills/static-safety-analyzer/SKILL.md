@@ -10,10 +10,10 @@ description: >-
 
 # Static Safety Analyzer (MISRA / AUTOSAR / NASA JPL Gate)
 
-Enforces deterministic, safety-critical coding standards across [`train_tracker.py`](../../../train_tracker.py), [`railmon_watchdog.py`](../../../railmon_watchdog.py), [`railmon_http.py`](../../../railmon_http.py), [`storage/`](../../../storage), [`tui/`](../../../tui), [`server/`](../../../server), [`exporter/`](../../../exporter), [`gtfs_rt/`](../../../gtfs_rt), [`scripts/`](../../../scripts), and [`tests/`](../../../tests), verifying compliance with [`.agents/rules/misra-autosar-python.md`](../../rules/misra-autosar-python.md).
+Enforces deterministic, safety-critical coding standards across [`railmon/`](../../../railmon), [`scripts/`](../../../scripts), and [`tests/`](../../../tests) (plus legacy v0.x compatibility shims), verifying compliance with [`.agents/rules/misra-autosar-python.md`](../../rules/misra-autosar-python.md).
 
 ## When to Apply
-- After authoring or refactoring any production module (`train_tracker.py`, `railmon_watchdog.py`, `railmon_http.py`, `storage/*.py`, `tui/*.py`, `server/*.py`, `exporter/*.py`, `gtfs_rt/*.py`, `scripts/*.py`).
+- After authoring or refactoring any production module under `railmon/` or `scripts/`.
 - Before committing changes, cutting a release, or signing off on a safety/quality review.
 - When diagnosing resource leaks, unhandled exceptions, float precision bugs, or high cyclomatic complexity.
 
@@ -55,10 +55,10 @@ python3 .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --advi
 When `mypy` is installed in the development environment, run strict type checking using the configuration in [`pyproject.toml`](../../../pyproject.toml):
 
 ```bash
-mypy train_tracker.py railmon_watchdog.py railmon_http.py storage/ tui/ server/ exporter/ gtfs_rt/ scripts/ tests/
+mypy --strict railmon/domain scripts/check_architecture.py
 ```
 
-**Pass Criteria:** Zero type errors across all modules.
+**Pass Criteria:** Zero type errors across all checked modules.
 
 ---
 
@@ -67,11 +67,11 @@ When optional dev tools (`ruff`, `flake8`, `bandit`) are installed in the active
 
 ```bash
 # Ruff (checks flake8-bugbear, bandit, blind-except, return consistency, mccabe, pylint rules):
-ruff check train_tracker.py railmon_watchdog.py railmon_http.py storage/ tui/ server/ exporter/ gtfs_rt/ scripts/ tests/
+ruff check railmon scripts tests
 
 # Or Flake8 + Bandit:
-flake8 train_tracker.py railmon_watchdog.py railmon_http.py storage/ tui/ server/ exporter/ gtfs_rt/ scripts/ tests/
-bandit -r train_tracker.py railmon_watchdog.py railmon_http.py storage/ tui/ server/ exporter/ gtfs_rt/ scripts/ -ll
+flake8 railmon scripts tests
+bandit -r railmon scripts -c pyproject.toml -ll
 ```
 
 ---

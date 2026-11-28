@@ -1,6 +1,6 @@
 # MISRA C++ / AUTOSAR C++14 / NASA JPL Safety Standards for Python
 
-This document defines mandatory high-assurance coding and static analysis standards for `railmon`, adapted from **MISRA C++**, **AUTOSAR C++14**, **SEI CERT**, and **NASA JPL's "Power of 10" Rules**. Because `railmon` runs continuously as a live railway telemetry daemon and curses terminal map dashboard with zero external runtime dependencies, all code in [`train_tracker.py`](../../train_tracker.py), [`storage/`](../../storage), [`tui/`](../../tui), and [`tests/`](../../tests) must comply with these rules.
+This document defines mandatory high-assurance coding and static analysis standards for `railmon`, adapted from **MISRA C++**, **AUTOSAR C++14**, **SEI CERT**, and **NASA JPL's "Power of 10" Rules**. Because `railmon` runs continuously as a live railway telemetry daemon and curses terminal map dashboard with zero external runtime dependencies, all code in [`railmon/`](../../railmon), [`scripts/`](../../scripts), and [`tests/`](../../tests) must comply with these rules.
 
 ---
 
@@ -25,11 +25,11 @@ This document defines mandatory high-assurance coding and static analysis standa
 
 ### PY-MISRA-01: No Dynamic Code Execution, Reflection, or Unsafe Deserialization
 - **Prohibited Constructs:** Never call `eval()`, `exec()`, `compile()`, `pickle.loads()`, `pickle.load()`, `marshal.loads()`, or `subprocess` with `shell=True`.
-- **Untrusted Payloads:** External JSON from `railway.gov.gr` or local files must be parsed strictly with `json.loads()` / `json.load()` and validated via typed factory methods (such as [`TrainPosition.from_dict`](../../train_tracker.py#L427-L484)) before use.
+- **Untrusted Payloads:** External JSON from `railway.gov.gr` or local files must be parsed strictly with `json.loads()` / `json.load()` and validated via typed factory methods (such as [`TrainPosition.from_dict`](../../railmon/domain/models.py)) before use.
 
 ### PY-MISRA-02: Bounded Loops, Retries, and Inter-Thread Queues
 - **Bounded Queues:** Every `queue.Queue`, `queue.LifoQueue`, or `queue.PriorityQueue` instantiation must pass an explicit positive `maxsize` keyword argument (e.g., `queue.Queue(maxsize=10000)`). Unbounded queues are forbidden.
-- **Controlled Loops:** Every `while` loop in daemon workers ([`RailwayGovClient.stream_train_positions`](../../train_tracker.py#L617-L787), [`TelemetryRecorder._worker_loop`](../../storage/recorder.py#L293-L360), [`StreamWorker._run_loop`](../../tui/stream_worker.py#L113-L200), [`TUIApp.run_loop`](../../tui/app.py#L953-L1076)) must check a `threading.Event` shutdown flag (`stop_event.is_set()`) or have an explicit iteration/timeout bound.
+- **Controlled Loops:** Every `while` loop in daemon workers ([`RailwayGovClient.stream_train_positions`](../../railmon/ingestion/client.py), [`TelemetryRecorder._worker_loop`](../../railmon/storage/recorder.py), [`StreamWorker._run_loop`](../../railmon/ingestion/workers.py), [`TUIApp.run_loop`](../../railmon/tui/app.py)) must check a `threading.Event` shutdown flag (`stop_event.is_set()`) or have an explicit iteration/timeout bound.
 
 ### PY-MISRA-03: Explicit Exception Hygiene
 - **No Bare `except:`:** Bare `except:` clauses are strictly prohibited because they trap `SystemExit`, `KeyboardInterrupt`, and `MemoryError`. Always catch specific exception classes or tuples (e.g., `except (urllib.error.URLError, TimeoutError, OSError):`).
@@ -41,11 +41,11 @@ This document defines mandatory high-assurance coding and static analysis standa
 
 ### PY-MISRA-05: Immutability by Default & No Mutable Default Arguments
 - **No Mutable Default Arguments:** Function and method parameters must never use mutable literals (`[]`, `{}`, `set()`) or mutable calls (`list()`, `dict()`, `set()`) as default values. Use `None` (initializing inside the body) or immutable `tuple` / `frozenset`.
-- **Frozen Value Objects:** Configuration objects, geospatial primitives, and database DTOs ([`RecorderConfig`](../../storage/recorder.py#L25-L40), [`DeadbandConfig`](../../storage/filter.py#L14-L27), [`GeoPoint`](../../tui/geo.py#L103-L113), [`StateSnapshot`](../../tui/state.py#L159-L183)) must use `@dataclass(frozen=True)`.
+- **Frozen Value Objects:** Configuration objects, geospatial primitives, and database DTOs ([`RecorderConfig`](../../railmon/storage/recorder.py), [`DeadbandConfig`](../../railmon/storage/filter.py), [`GeoPoint`](../../railmon/topology/geometry.py), [`StateSnapshot`](../../railmon/store/telemetry_store.py)) must use `@dataclass(frozen=True)`.
 
 ### PY-MISRA-06: Complete Type Annotations & Strict Type Soundness
-- **100% Signature Annotation Coverage:** Every function and method in production modules (`train_tracker.py`, `storage/`, `tui/`) must declare explicit type annotations for all parameters (excluding `self` and `cls`) and an explicit return type annotation (`-> ReturnType` or `-> None`).
-- **Enum Type Safety:** Prefer strongly-typed `Enum` classes ([`TelemetrySource`](../../train_tracker.py#L33-L38), [`RecordingMode`](../../train_tracker.py#L40-L45), [`ConnectionStatus`](../../tui/state.py#L21-L30)) over raw magic strings or boolean flag proliferation.
+- **100% Signature Annotation Coverage:** Every function and method in production modules (`railmon/`, `scripts/`) must declare explicit type annotations for all parameters (excluding `self` and `cls`) and an explicit return type annotation (`-> ReturnType` or `-> None`).
+- **Enum Type Safety:** Prefer strongly-typed `Enum` classes ([`TelemetrySource`](../../railmon/domain/enums.py), [`RecordingMode`](../../railmon/domain/enums.py), [`ConnectionStatus`](../../railmon/domain/enums.py)) over raw magic strings or boolean flag proliferation.
 
 ### PY-MISRA-07: Floating-Point & Geospatial Coordinate Safety
 - **No Exact Float Equality:** Direct equality or inequality comparisons (`==`, `!=`) against floating-point literals (e.g., `x == 0.0`, `lat != 0.0`) are prohibited due to IEEE 754 representation drift. Use `math.isclose()`, epsilon thresholds (`abs(x) < 1e-9`), or range comparisons (`<=`, `>=`).
@@ -53,7 +53,7 @@ This document defines mandatory high-assurance coding and static analysis standa
 
 ### PY-MISRA-08: Structural Complexity & Function Bounds
 - **Cyclomatic Complexity (McCabe):** Functions and methods should maintain a McCabe cyclomatic complexity $\le 15$ (hard ceiling $\le 25$ for top-level CLI dispatchers or state machines).
-- ** Nesting Depth & Parameters:** Maximum control-flow nesting depth (`if`/`for`/`while`/`try`/`with`) must not exceed $5$ levels. Decompose deeply nested loops or parsers into focused helper functions.
+- **Nesting Depth & Parameters:** Maximum control-flow nesting depth (`if`/`for`/`while`/`try`/`with`) must not exceed $5$ levels. Decompose deeply nested loops or parsers into focused helper functions.
 
 ### PY-MISRA-09: Deterministic Resource Lifecycle (RAII & Timeouts)
 - **Mandatory Timeouts on Blocking I/O:** Every `urllib.request.urlopen()` and `sqlite3.connect()` call must specify an explicit `timeout=...` keyword argument.
@@ -62,7 +62,7 @@ This document defines mandatory high-assurance coding and static analysis standa
 ### PY-MISRA-10: No Recursion, No Wildcard Imports, No Runtime `assert` Guards
 - **No Recursion:** Direct or mutual function recursion is forbidden across all modules to guarantee bounded call-stack depth.
 - **No Wildcard Imports:** `from module import *` is strictly prohibited.
-- **No `assert` in Production Logic:** Never use `assert` statements in production modules (`train_tracker.py`, `storage/`, `tui/`) to validate runtime inputs or state, because `python -O` strips all `assert` statements. Raise explicit `ValueError`, `TypeError`, or domain exceptions instead.
+- **No `assert` in Production Logic:** Never use `assert` statements in production modules (`railmon/`, `scripts/`) to validate runtime inputs or state, because `python -O` strips all `assert` statements. Raise explicit `ValueError`, `TypeError`, or domain exceptions instead.
 
 ---
 

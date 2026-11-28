@@ -1,0 +1,230 @@
+# Post-Refactoring Senior Engineering, Architecture & Governance Review (`railmon`)
+
+> **Date:** 2026-11-28  
+> **Baseline Commits Reviewed:** `1169419` (Phase 3 Architectural Decomposition & CI Gates / `P2-6`) and `53fea86` (C4 Architecture Models)  
+> **Prior Baseline:** [`codebase-architecture-review.md`](./codebase-architecture-review.md) (pre-Phase 3)  
+> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Section 2 (`H-1`–`H-3`, `M-1`–`M-3`, `L-1`–`L-2`)** remains open for code deduplication & CI hardening.  
+> **Scope:** Full refactored `railmon/` 4-layer package hierarchy, legacy compatibility shims, packaging (`pyproject.toml`), CI workflow (`.github/workflows/ci.yml`), AST governance tooling (`scripts/check_architecture.py`, `safety_ast_audit.py`), and `.agents/rules/` + `.agents/skills/` engineering standards.
+
+---
+
+## 1. Executive Summary & Post-Refactoring Assessment
+
+Phase 3 (`1169419`) achieved a major architectural milestone:
+- The 5,613-LOC `train_tracker.py` monolith was decomposed into a strict 4-layer acyclic `railmon/` package hierarchy (`126`-LOC compatibility shim at the repo root).
+- [`scripts/check_architecture.py`](../../scripts/check_architecture.py) passes `--strict` with **0 violations**.
+- [`.agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py`](../../.agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py) passes `--strict` across **188 files with 0 errors**.
+- Runtime monkey-patching of `TrainStateStore` was replaced by an explicit copy-on-write [`TelemetryListener`](../../railmon/store/listeners.py) bus.
+- [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) established multi-OS (`ubuntu-latest`, `windows-latest`) test matrices, isolated `--no-deps` headless wheel smoke tests, and external protocol golden gates (`protoc` GTFS-RT & `promtool` OpenMetrics).
+
+However, a deep post-refactoring engineering audit reveals **concrete unfinished extraction seams, split-brain duplicate types, an unwired `TUIViewState` stub, CI/static-gate blind spots, and stale/missing Python engineering rules and skills** that should be resolved in a follow-up cleanup pass.
+
+### Structural Overview of Remaining Refactoring Seams
+
+#### A. ASCII Diagram
+
+```text
++------------------------------------------------------------------------------+
+|  Layer 4 (Presentation)                                                      |
+|                                                                              |
+|  railmon/tui/renderer.py (2,862 LOC)                                         |
+|    |-- imports StationNode/TrackPolyline/snapping from mock_engine.py  [DUP] |
+|    |-- duplicates ZoneInfo("Europe/Athens") fallback & PAIR_* shadows  [DUP] |
+|                                                                              |
+|  railmon/tui/mock_engine.py (1,462 LOC)                                      |
+|    |-- duplicates 14 topology/safety classes & functions               [DUP] |
+|                                                                              |
+|  railmon/tui/view_state.py (22 LOC)  <--- UNUSED / UNWIRED STUB       [DEAD] |
++------------------------------------------------------------------------------+
+                                     |
+                                     v
++------------------------------------------------------------------------------+
+|  Layer 3 (Application Services & Persistence)                                |
+|                                                                              |
+|  railmon/store/telemetry_store.py (1,972 LOC)                                |
+|    |-- still owns 8 TUI-only view enums + interactive UI state      [COUPLED]|
+|  railmon/store/listeners.py                                                  |
+|    |-- fault isolation misses sqlite3.Error                           [BUG]  |
+|  railmon/storage/repository.py                                               |
+|    |-- untyped mixins, duplicate docstring, unused & E402 imports    [LINT]  |
++------------------------------------------------------------------------------+
+                                     |
+                                     v
++------------------------------------------------------------------------------+
+|  Layer 2 (Pure Headless Domain & GIS Engine)                                 |
+|  railmon/topology/data/*.json  <==== DUPLICATED IN ====>  tui/data/*.json    |
++------------------------------------------------------------------------------+
+```
+
+#### B. Mermaid Diagram
+
+```mermaid
+flowchart TD
+    REN["railmon/tui/renderer.py (2,862 LOC)"]
+    MOCK["railmon/tui/mock_engine.py (1,462 LOC - 14 duplicate defs)"]
+    VS["railmon/tui/view_state.py (22 LOC - Unwired Dead Stub)"]
+    STORE["railmon/store/telemetry_store.py (1,972 LOC - Still owns 8 TUI enums)"]
+    LIST["railmon/store/listeners.py (Misses sqlite3.Error)"]
+    REPO["railmon/storage/repository.py (Untyped mixins + unused imports)"]
+    TOP["railmon/topology/ (Canonical StationNode, TrackPolyline, loaders)"]
+    TOPDATA["railmon/topology/data/*.json"]
+    TUIDATA["tui/data/*.json (Duplicate wheel asset)"]
+
+    REN -->|"imports duplicate types"| MOCK
+    REN -->|"reads state"| STORE
+    VS -.->|"not instantiated anywhere"| STORE
+    STORE -->|"notifies"| LIST
+    STORE -->|"uses canonical types"| TOP
+    TOP --> TOPDATA
+    TOPDATA <-.->|"drift risk in wheel"| TUIDATA
+```
+
+---
+
+## 2. Senior Python Engineer & Architect Review Findings
+
+### 2.1 High Priority Findings
+
+#### H-1: Split-Brain Types & Verbatim Duplication in `railmon/tui/mock_engine.py` and `railmon/tui/renderer.py`
+Although GIS data models, geometry, and loaders were extracted into Layer 2 ([`railmon/topology/geometry.py`](../../railmon/topology/geometry.py), [`railmon/topology/loader.py`](../../railmon/topology/loader.py), [`railmon/safety/speed.py`](../../railmon/safety/speed.py)), [`railmon/tui/mock_engine.py`](../../railmon/tui/mock_engine.py) still defines its own verbatim copies of **14 classes and functions**:
+- `StationNode`, `TrackPolyline`
+- `haversine_distance`, `calculate_bearing`, `project_point_to_segment`, `snap_to_track_network`
+- `normalize_station_key`, `build_station_index`
+- `load_stations`, `load_tracks`, `load_infrastructure`, `load_speed_limits`, `load_slow_orders`, `resolve_station_for_cli`
+
+Worse, [`railmon/tui/renderer.py`](../../railmon/tui/renderer.py#L40-L48) imports `StationNode`, `TrackPolyline`, `build_station_index`, `calculate_bearing`, `load_infrastructure`, `normalize_station_key`, and `snap_to_track_network` from `railmon.tui.mock_engine` instead of `railmon.topology`. At runtime, **two distinct `StationNode` and `TrackPolyline` classes coexist**, causing cross-layer `isinstance()` checks and type identity to diverge silently.
+
+**Additional copy-paste duplications across `railmon/`:**
+| Duplicated Symbol | Location A | Location B |
+|---|---|---|
+| `format_timetable_time`, `resolve_timetable_station_name` | [`railmon/topology/station_names.py`](../../railmon/topology/station_names.py#L13-L96) | [`railmon/cli/formatters/tables.py`](../../railmon/cli/formatters/tables.py#L36-L86) |
+| `get_next_theme` | [`railmon/domain/enums.py`](../../railmon/domain/enums.py#L86) | [`railmon/tui/theme.py`](../../railmon/tui/theme.py#L327) |
+| `sanitize_train_identifier` | [`railmon/storage/exporters.py`](../../railmon/storage/exporters.py#L134) | [`railmon/ingestion/cab_launcher.py`](../../railmon/ingestion/cab_launcher.py#L42) |
+| `is_tty_supported` | [`railmon/tui/app.py`](../../railmon/tui/app.py#L1913) | [`railmon/cli/commands/core.py`](../../railmon/cli/commands/core.py#L27) |
+| `ZoneInfo("Europe/Athens")` fallback | [`railmon/domain/timezone.py`](../../railmon/domain/timezone.py#L48-L56) | [`railmon/tui/renderer.py`](../../railmon/tui/renderer.py#L950-L951) |
+| `PAIR_DEFAULT` .. `PAIR_TRAIN_HALTED` | Imported from `railmon.tui.theme` at [`renderer.py`](../../railmon/tui/renderer.py#L63-L82) | Immediately shadowed at [`renderer.py`](../../railmon/tui/renderer.py#L109-L120) |
+
+**Recommendation:** Delete all duplicated definitions from `mock_engine.py`, `tables.py`, `theme.py`, `cab_launcher.py`, `core.py`, and `renderer.py`; import/re-export strictly from canonical Layer 2 (`railmon.domain`, `railmon.topology`, `railmon.safety`) modules.
+
+---
+
+#### H-2: `TUIViewState` Extraction Is an Unwired Dead Stub
+- [`railmon/tui/view_state.py`](../../railmon/tui/view_state.py) (22 LOC) is exported via [`railmon/tui/__init__.py`](../../railmon/tui/__init__.py) but is **never instantiated or referenced anywhere in `railmon/` or `tests/`**.
+- Meanwhile, [`railmon/store/telemetry_store.py`](../../railmon/store/telemetry_store.py) (1,972 LOC) still defines all 8 TUI-only view enums (`InputMode`, `RosterSortMode`, `BreadcrumbMode`, `InspectorMode`, `StationLabelMode`, `TrackColorMode`, `InfrastructureLayerMode`, `GhostVisibilityMode`) and still stores interactive TUI view state inside `TrainStateStore`.
+- While separating `_telemetry_version` fixed GTFS-RT/WebMap ETag invalidation (`TC-STR-02`), the actual structural decoupling between headless `TelemetryStore` and interactive `TUIViewState` remains incomplete.
+
+**Recommendation:** Move TUI-only enums and interactive UI state ownership into `railmon/tui/view_state.py`, compose `TUIViewState` inside `TUIApp` (or a thin `TrainStateStore` facade in `railmon/tui/`), and keep `railmon/store/telemetry_store.py` strictly headless telemetry state.
+
+---
+
+#### H-3: Dual Packaged GIS JSON Assets (`railmon/topology/data/` and `tui/data/`)
+- [`pyproject.toml`](../../pyproject.toml#L98-L100) packages both `railmon.topology.data/*.json` and `tui.data/*.json` into the distributed wheel.
+- Maintaining two physical copies of `stations.json`, `tracks.json`, `infrastructure.json`, and `speed_limits.json` creates a silent data-drift hazard whenever track coordinates or speed limits are calibrated.
+
+**Recommendation:** Remove duplicate JSON files under `tui/data/` from the wheel and have legacy shims delegate to `railmon.topology.loader` (`importlib.resources.files("railmon.topology.data")`).
+
+---
+
+### 2.2 Medium Priority Findings
+
+#### M-1: `TelemetryListener` Fault Isolation Misses `sqlite3.Error`
+- [`railmon/store/listeners.py`](../../railmon/store/listeners.py#L74) isolates listener exceptions via:
+  ```python
+  except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+  ```
+- `sqlite3.Error` inherits directly from `Exception` (not `OSError` or `RuntimeError`). A SQLite-backed listener raising `sqlite3.OperationalError` or `sqlite3.DatabaseError` will bypass fault isolation, starve all subsequent registered listeners, and crash the ingestion thread.
+
+**Recommendation:** Explicitly include `sqlite3.Error` (or isolate with a documented `# safety: ignore[PY-MISRA-03]` logged boundary for `Exception` at the observer bus boundary so one misbehaving subscriber can never crash the producer).
+
+---
+
+#### M-2: `HistoricalRepository` Mixin Decomposition & Residual Lint Debt
+- [`railmon/storage/repository.py`](../../railmon/storage/repository.py#L81-L85) decomposes analytics, exporters, and archival via multiple-inheritance mixins (`RepositoryAnalyticsMixin`, `RepositoryExportersMixin`, `RepositoryArchiverMixin`). Untyped mixins accessing `self.db` without a `Protocol` contract break `mypy --strict`.
+- The file retains mechanical split artifacts:
+  - Double module docstring (lines 1 and 3–5, where lines 3–5 are an unused bare string literal).
+  - Unused imports (`csv`, `hashlib`, `json`, `math`, `os`, `PurePath`, `statistics`, `threading`).
+  - Mid-file imports (`E402`) at lines 56–79.
+
+**Recommendation:** Prefer composition (`self.analytics`, `self.exporters`, `self.archiver`) with thin forwarding methods on `HistoricalRepository` (or explicit `Protocol` typing if mixins are kept), and clean up the unused/mid-file imports and duplicate docstring.
+
+---
+
+#### M-3: CI & Static Governance Blind Spots
+1. **Minimal `mypy --strict` coverage in CI:** [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml#L59) only type-checks `railmon/domain` and `scripts/check_architecture.py` (<5% of `railmon/`). The other 10 subsystems are not type-checked in CI.
+2. **Formatter/Linter parity gap:** `black --check` and `flake8` are listed in [`requirements-dev.txt`](../../requirements-dev.txt) and [`.agents/skills/ci-quality-gate/SKILL.md`](../../.agents/skills/ci-quality-gate/SKILL.md), but are not executed in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml).
+3. **Missing coverage floor & unpinned CI supply chain:** `pytest --cov=railmon` has no `--cov-fail-under` threshold; CI installs floating versions (`pytest pytest-cov`, `gtfs-realtime-bindings`); and `promtool` is fetched via `curl` without SHA-256 verification.
+4. **[`scripts/check_architecture.py`](../../scripts/check_architecture.py) AST blind spots:**
+   - `_extract_imports` checks `isinstance(node, ast.ImportFrom) and node.module`, missing relative imports (`from . import x` or `from ..tui import y` where `node.level > 0`).
+   - `_find_import_cycles` detects cycles only at the **subsystem** level, not intra-package module cycles (e.g., `railmon.storage.repository` <-> `railmon.storage.analytics`).
+   - `_check_undefined_globals` hardcodes `line=1` for every `ARCH-04` violation.
+5. **Residual complexity hotspots:** `safety_ast_audit.py --advisory` flags **43 functions** exceeding McCabe CC > 15, concentrated in [`railmon/tui/renderer.py`](../../railmon/tui/renderer.py) (2,862 LOC), [`railmon/store/telemetry_store.py`](../../railmon/store/telemetry_store.py) (1,972 LOC), [`railmon/tui/app.py`](../../railmon/tui/app.py) (1,711 LOC), and [`railmon/tui/mock_engine.py`](../../railmon/tui/mock_engine.py) (1,462 LOC).
+6. **Silent legacy shims:** Legacy top-level shims (`train_tracker.py`, `tui/`, `storage/`, `server/`, `exporter/`, `gtfs_rt/`, `railmon_http.py`, `railmon_watchdog.py`) emit zero `DeprecationWarning`s, leaving no migration signal ahead of `v1.0.0`.
+
+---
+
+### 2.3 Low Priority Findings
+
+#### L-1: `AthensFallbackTZ` DST Ambiguity Edge Case
+- [`railmon/domain/timezone.py`](../../railmon/domain/timezone.py#L25-L33) compares naive local wall-clock times in `_is_dst()` without checking PEP 495 `dt.fold` during the ambiguous October 03:00–04:00 fall-back hour or distinguishing UTC inputs passed via `tzinfo.fromutc()`.
+
+#### L-2: Test Suite Runtime & Stdout Leakage
+- Running `python -m unittest discover -s tests -q` exceeded 70 seconds while continuously printing live mock train tables to stdout, indicating at least one test leaks stdout and/or relies on unmocked wall-clock sleeps.
+
+---
+
+## 3. Audit of `.agents/rules/` and `.agents/skills/` — **[RESOLVED in `P2-7`]**
+
+> **Resolution Summary:** Completed via [`p2-7-agents-governance-sync-and-python-standards-expansion-plan.md`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md). All `7` stale rules and `11` stale skills were synced to `railmon/` and `bin/railmon`, `6` new Python rules and `5` new Python skills (including [`refactor_dedup_audit.py`](../../.agents/skills/refactor-and-dedup-auditor/scripts/refactor_dedup_audit.py)) were added, and all governance gates (`TC-GOV-01`–`TC-GOV-05`) passed. `.agents/` now contains **25 rules** and **16 skills**.
+
+`railmon`'s existing 19 rules and 11 skills were already far stronger than typical Python repositories on safety-critical static rules (MISRA/JPL), SQLite WAL concurrency, curses compatibility, and documentation hygiene. Two gaps were identified and remediated in `P2-7`: **post-refactoring path staleness** and **missing standard Python engineering rules/skills**.
+
+### 3.1 Post-Refactoring Staleness in Existing Rules & Skills (Needs Sync)
+
+Outside [`architecture.md`](../../.agents/rules/architecture.md) and [`testing.md`](../../.agents/rules/testing.md), most rules and skills still reference pre-Phase 3 monolithic paths:
+
+| File | Stale References Requiring Update |
+|---|---|
+| [`.agents/rules/release-and-versioning.md`](../../.agents/rules/release-and-versioning.md) | Still states `__version__` resides in `train_tracker.py` (now [`railmon/domain/_version.py`](../../railmon/domain/_version.py)) and references `storage/schema.py` instead of `railmon/storage/schema.py`. |
+| [`.agents/rules/misra-autosar-python.md`](../../.agents/rules/misra-autosar-python.md) | Targets legacy `train_tracker.py`, `storage/`, `tui/` paths and line anchors instead of `railmon/`. |
+| [`.agents/rules/logging-and-observability.md`](../../.agents/rules/logging-and-observability.md) | References `train_tracker.py`, `storage/`, `tui/` instead of `railmon/`. |
+| [`.agents/rules/markdown-relative-paths.md`](../../.agents/rules/markdown-relative-paths.md) & [`diagrams-and-visual-documentation.md`](../../.agents/rules/diagrams-and-visual-documentation.md) | Examples still reference `train_tracker.py` instead of `railmon/...`. |
+| [`.agents/skills/ci-quality-gate/SKILL.md`](../../.agents/skills/ci-quality-gate/SKILL.md) | Runs `mypy --config-file .editorconfig`, `flake8`, and `black` against `train_tracker.py storage/ tui/ tests/` instead of `railmon/ scripts/ tests/` using `pyproject.toml`. |
+| [`.agents/skills/package-distribution-validator/SKILL.md`](../../.agents/skills/package-distribution-validator/SKILL.md) | Still verifies `./railmon` and `train_tracker.py` instead of `bin/railmon`, `python -m railmon`, and isolated `--no-deps` wheel smoke tests. |
+| [`.agents/skills/security-audit/SKILL.md`](../../.agents/skills/security-audit/SKILL.md) | Targets `train_tracker.py storage/ tui/` instead of `railmon/`. |
+| [`.agents/skills/static-safety-analyzer/SKILL.md`](../../.agents/skills/static-safety-analyzer/SKILL.md) | Lists legacy top-level directories instead of `railmon/` as primary targets. |
+| [`database-backup-and-migration-validator`](../../.agents/skills/database-backup-and-migration-validator/SKILL.md), [`memory-leak-profiler`](../../.agents/skills/memory-leak-profiler/SKILL.md), [`storage-benchmark-gate`](../../.agents/skills/storage-benchmark-gate/SKILL.md), [`stream-resilience-tester`](../../.agents/skills/stream-resilience-tester/SKILL.md), [`tui-compatibility-tester`](../../.agents/skills/tui-compatibility-tester/SKILL.md) | Reference legacy paths (`storage/schema.py`, `storage/recorder.py`, `tui/state.py`, `tui/geo.py`, `train_tracker.py`). |
+
+---
+
+### 3.2 Missing Python Rules (Standard in Well-Known Python Projects)
+
+Compared to mature Python codebases (CPython, Pydantic, FastAPI, Django, SQLAlchemy, Ruff), the following rules are missing from `.agents/rules/`:
+
+| Proposed Rule File | Core Standards to Codify |
+|---|---|
+| `exceptions-and-error-handling.md` | Project exception hierarchy (`RailmonError` base + domain/storage/network subclasses), mandatory exception chaining (`raise ... from exc` / `from None`), no raw traceback leakage at CLI boundaries, and standardized POSIX exit codes (`0`, `1`, `2`, `130`). |
+| `typing-and-static-analysis.md` | `Protocol` over untyped mixins, `Final`/`Literal`/`TypeGuard`/`TypedDict`, ban on unreviewed `Any` and bare `# type: ignore` (require `# type: ignore[code]`), PEP 561 `railmon/py.typed` marker, and incremental `mypy --strict` ratchet across all `railmon/` subsystems. |
+| `api-stability-and-deprecation.md` | Explicit `__all__` in public packages, PEP 562 lazy export conventions, `warnings.warn(..., DeprecationWarning, stacklevel=2)` for legacy shims with explicit removal milestones (`v1.0.0`), and clear public vs. private (`_`) module boundaries. |
+| `code-style-and-formatting.md` | Unified `black` + `ruff` (`I` isort, `UP` pyupgrade for Python 3.10+ syntax consistency, `D` docstring checks, `PT` pytest conventions) and `.pre-commit-config.yaml` parity between local dev and CI. |
+| `cross-platform-and-io-hygiene.md` | `pathlib.Path` over `os.path`, mandatory `encoding="utf-8"` on all text I/O (preventing Windows `cp1252` failures), `newline=""` for `csv`, atomic file replacement (`mkstemp` + `os.replace` retry on Windows), and strict `time.monotonic()` vs. wall-clock `time.time()` separation. |
+| `supply-chain-and-ci-hygiene.md` | Pin GitHub Actions to immutable commit SHAs, pin dev/CI package versions, verify SHA-256 checksums for downloaded CI binaries (`promtool`), and audit dev dependencies with `pip-audit`. |
+
+---
+
+### 3.3 Missing Python Skills (Standard in Well-Known Python Projects)
+
+| Proposed Skill | Automated Verification Scope |
+|---|---|
+| `refactor-and-dedup-auditor` | Post-refactor AST audit detecting duplicate top-level class/function definitions across `railmon/`, unreferenced/dead modules or dataclasses (would automatically catch `mock_engine.py` duplicates and unwired `TUIViewState`), unused imports, and duplicate wheel assets. |
+| `typing-ratchet-validator` | Runs `mypy --strict` per subsystem, tracks remaining untyped modules, verifies `railmon/py.typed` wheel inclusion, audits `# type: ignore[...]` codes, and checks `__all__` public API exports. |
+| `test-hygiene-and-flakiness-profiler` | Runs `pytest --durations=20` to flag slow tests (>1s), detects stdout/thread/file-handle leaks, enforces `--cov-fail-under`, and runs property/fuzz tests against binary and wire parsers (`gtfs_rt/wire.py`, SSE framing, GeoJSON/JSON parsers). |
+| `supply-chain-and-ci-auditor` | Audits `pyproject.toml`, `requirements*.txt`, and `.github/workflows/*.yml` for unpinned actions, floating `pip install` commands, unverified binary downloads, and known CVEs (`pip-audit`). |
+| `release-and-changelog-preparer` | Automates SemVer version bumps in [`railmon/domain/_version.py`](../../railmon/domain/_version.py), generates Keep-a-Changelog entries from Conventional Commits, inspects built sdist/wheel archives for unwanted duplicate files, and verifies shim deprecation notices. |
+
+---
+
+## 4. Recommended Remediation Sequence
+
+1. **Sync & Expand `.agents/` Governance (Section 3) — `[COMPLETED in P2-7]`:** Updated all stale `.agents/rules/` (`7`) and `.agents/skills/` (`11`) paths to `railmon/` and `bin/railmon`, added the `6` missing Python rules and `5` missing Python skills, and deployed [`refactor_dedup_audit.py`](../../.agents/skills/refactor-and-dedup-auditor/scripts/refactor_dedup_audit.py) (currently reporting `25` baseline findings).
+2. **Deduplicate & Re-Wire (`H-1`, `H-2`, `H-3`) — `[NEXT]`:** Eliminate the duplicate GIS/safety definitions in `mock_engine.py` and duplicate helpers in `renderer.py`/`tables.py`/`theme.py`/`cab_launcher.py`/`core.py`; wire `TUIViewState` into `TUIApp` and strip TUI enums from `railmon/store/telemetry_store.py`; remove duplicate `tui/data/*.json` from wheel packaging (bringing `refactor_dedup_audit.py --strict` to `0` findings).
+3. **Harden Bus, Repository & AST Gates (`M-1`, `M-2`, `M-3`) — `[NEXT]`:** Add `sqlite3.Error` isolation in `listeners.py`; clean up `repository.py` imports/docstrings and type its delegates/mixins; extend `check_architecture.py` to relative imports and intra-package cycles; expand `mypy --strict` and add `black --check`, coverage floors, and `promtool` SHA-256 verification to `ci.yml`.

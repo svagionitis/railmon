@@ -36,6 +36,7 @@ Core architectural blueprints, reverse-engineering analyses of `railway.gov.gr`,
 | [`misra-autosar-python-safety-guidelines.md`](./architecture/misra-autosar-python-safety-guidelines.md) | High-assurance safety guidelines (MISRA C++, AUTOSAR C++14, NASA JPL) applied to Python |
 | [`production-readiness-review.md`](./architecture/production-readiness-review.md) | Comprehensive production readiness audit, resilience findings & prioritized fix backlog |
 | [`codebase-architecture-review.md`](./architecture/codebase-architecture-review.md) | Full senior engineering & architecture review (post-F-6–F-10), dependency graphs, P0–P3 findings & remediation roadmap |
+| [`post-refactoring-engineering-and-governance-review.md`](./architecture/post-refactoring-engineering-and-governance-review.md) | Post-Phase 3 senior Python engineering & architecture review, remaining duplication/CI findings, and `.agents/` rules/skills audit |
 | [`tui-feature-enhancements.md`](./architecture/tui-feature-enhancements.md) | Master specification and requirements for interactive Curses TUI feature enhancements |
 
 ---
@@ -147,6 +148,7 @@ Detailed engineering plans broken down by subsystem and lifecycle phase.
 | [`p2-4-boolean-parameters-to-enums-fix-plan.md`](./plans/fixes/p2/p2-4-boolean-parameters-to-enums-fix-plan.md) | Refactoring boolean flags to explicit self-documenting enums |
 | [`p2-5-function-name-length-violations-fix-plan.md`](./plans/fixes/p2/p2-5-function-name-length-violations-fix-plan.md) | Renaming functions exceeding 30 characters for NASA JPL rule compliance |
 | [`p2-6-phase-3-architectural-decomposition-and-ci-governance-plan.md`](./plans/fixes/p2/p2-6-phase-3-architectural-decomposition-and-ci-governance-plan.md) | Phase 3 — Architectural Decomposition & CI Governance: acyclic 4-layer `railmon/` package decomposition, `TelemetryStore`/`TUIViewState` split + `TelemetryListener` bus, AST layer-boundary verifier, GitHub Actions CI (`Linux`+`Windows`, `mypy --strict`, `ruff`, `bandit`), `protoc` golden GTFS-RT, and `promtool` OpenMetrics gates |
+| [`p2-7-agents-governance-sync-and-python-standards-expansion-plan.md`](./plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md) | `[COMPLETED]` `.agents/` Governance Sync & Python Standards Expansion: synced all stale `.agents/rules/` (`7`) and `.agents/skills/` (`11`) to `railmon/` & `bin/railmon`, added `6` standard Python rules (`25` total), and added `5` Python governance skills (`16` total, including AST dedup/dead-code auditor) |
 
 ---
 

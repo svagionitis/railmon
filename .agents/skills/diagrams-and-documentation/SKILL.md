@@ -103,17 +103,17 @@ All links and file references within documentation (`docs/**/*.md`, `README.md`,
 ### A. Relative Resolution Matrix
 | Document Location | Referenced File | Required Relative Link |
 |---|---|---|
-| `README.md` (root) | `train_tracker.py` | `./train_tracker.py` |
+| `README.md` (root) | `railmon/cli/main.py` | `./railmon/cli/main.py` |
 | `README.md` (root) | `docs/architecture.md` | `./docs/architecture.md` |
-| `docs/<doc>.md` | `train_tracker.py` | `../train_tracker.py` |
-| `docs/<doc>.md` | `storage/db.py` | `../storage/db.py` |
+| `docs/<doc>.md` | `railmon/cli/main.py` | `../railmon/cli/main.py` |
+| `docs/<doc>.md` | `railmon/storage/db.py` | `../railmon/storage/db.py` |
 | `docs/<doc>.md` | `docs/other.md` | `./other.md` |
-| `docs/sub/<doc>.md` | `train_tracker.py` | `../../train_tracker.py` |
+| `docs/sub/<doc>.md` | `railmon/cli/main.py` | `../../railmon/cli/main.py` |
 
 ### B. Anti-Patterns to Eliminate
-- ❌ **Absolute workstation paths:** `C:\Users\...\storage\db.py` or `/home/user/project/storage/db.py`
-- ❌ **`file://` URIs:** `[storage](./file:/C:/Users/.../storage/db.py)`
-- ❌ **Root-slashed paths:** `/storage/db.py` (resolves to filesystem root in standard Markdown renderers)
+- ❌ **Absolute workstation paths:** `C:\Users\...\railmon\storage\db.py` or `/home/user/project/railmon/storage/db.py`
+- ❌ **`file://` URIs:** `[db](./file:/C:/Users/.../railmon/storage/db.py)`
+- ❌ **Root-slashed paths:** `/railmon/storage/db.py` (resolves to filesystem root in standard Markdown renderers)
 
 ---
 

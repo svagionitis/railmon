@@ -37,8 +37,14 @@ Before presenting any Python code snippet or submitting a change in `railmon`, v
    - Are coordinate bounds checked (`-90 <= lat <= 90`, `-180 <= lng <= 180`)?
 
 7. **Relative Paths in Documentation:**
-   - Do all documentation links in `docs/` and `README.md` use document-relative paths (`./`, `../`) with no machine-specific absolute path URIs?
+   - Do all documentation links in `docs/`, `README.md`, and `.agents/` use document-relative paths (`./`, `../`) with no machine-specific absolute path URIs?
 
-8. **Testing & Regressions:**
-   - Does the change break existing stream, TUI, or storage consumers?
-   - Are unit and integration tests passing (`python -m unittest discover tests`)?
+8. **Architecture, Static Safety & Typing Gates:**
+   - Does `python scripts/check_architecture.py --strict` pass with `0` violations?
+   - Does `python .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict` pass with `0` errors / `0` warnings?
+   - Do `ruff check railmon scripts tests`, `mypy --strict` on typed packages, and `bandit -r railmon -c pyproject.toml` pass?
+   - Are exceptions chained (`raise ... from exc`), text I/O calls explicitly `encoding="utf-8"`, and timers using `time.monotonic()`?
+
+9. **Testing & Regressions:**
+   - Does the change break existing stream, TUI, HTTP daemon, or storage consumers?
+   - Are unit and integration tests passing (`python -m unittest discover -s tests`)?

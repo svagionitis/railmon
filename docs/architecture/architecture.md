@@ -646,10 +646,10 @@ flowchart LR
 
 ## 12. Implementation References
 
-* **Python Source Code:** [`train_tracker.py`](../../train_tracker.py)
-* **TUI Package Entry Point:** [`tui/__init__.py`](../../tui/__init__.py)
-* **SQLite Persistence Package:** [`storage/__init__.py`](../../storage/__init__.py)
+* **Canonical Layered Package:** [`railmon/`](../../railmon) (with `v0.x` compatibility shims at [`train_tracker.py`](../../train_tracker.py), [`tui/__init__.py`](../../tui/__init__.py), [`storage/__init__.py`](../../storage/__init__.py))
+* **CLI Entrypoints:** [`railmon/cli/main.py`](../../railmon/cli/main.py), [`bin/railmon`](../../bin/railmon), [`railmon.bat`](../../railmon.bat)
 * **Historical Storage Guide & SQL Cookbook:** [`docs/historical-storage-sqlite.md`](./historical-storage-sqlite.md)
+* **Post-Refactoring Review:** [`post-refactoring-engineering-and-governance-review.md`](./post-refactoring-engineering-and-governance-review.md)
 * **Storage Implementation Plans:**
   - [Phase 1: Schema Setup](../plans/storage/storage-phase-1-infrastructure-and-schema.md)
   - [Phase 2: Asynchronous Recorder & Deadband Filter](../plans/storage/storage-phase-2-asynchronous-recorder-and-deadband-filter.md)
@@ -658,7 +658,6 @@ flowchart LR
   - [Phase 5: Verification, Benchmarking & Documentation](../plans/storage/storage-phase-5-verification-benchmarking-and-documentation.md)
 * **Master Storage Plan:** [`docs/sqlite-historical-data-plan.md`](../plans/storage/sqlite-historical-data-plan.md)
 * **Master TUI Implementation Plan:** [`docs/tui-map-implementation-plan.md`](../plans/core/tui-map-implementation-plan.md)
-* **Architecture Rules:** [`.agents/rules/architecture.md`](../../.agents/rules/architecture.md)
-* **Python Language Rules:** [`.agents/rules/python-idioms.md`](../../.agents/rules/python-idioms.md)
-* **Testing Guidelines:** [`.agents/rules/testing.md`](../../.agents/rules/testing.md)
-* **Path Resolution Policy:** [`.agents/rules/markdown-relative-paths.md`](../../.agents/rules/markdown-relative-paths.md)
+* **Architecture & Governance Rules:**
+  - [`.agents/rules/architecture.md`](../../.agents/rules/architecture.md), [`.agents/rules/python-idioms.md`](../../.agents/rules/python-idioms.md), [`.agents/rules/testing.md`](../../.agents/rules/testing.md), [`.agents/rules/markdown-relative-paths.md`](../../.agents/rules/markdown-relative-paths.md)
+  - [`.agents/rules/exceptions-and-error-handling.md`](../../.agents/rules/exceptions-and-error-handling.md), [`.agents/rules/typing-and-static-analysis.md`](../../.agents/rules/typing-and-static-analysis.md), [`.agents/rules/api-stability-and-deprecation.md`](../../.agents/rules/api-stability-and-deprecation.md), [`.agents/rules/code-style-and-formatting.md`](../../.agents/rules/code-style-and-formatting.md), [`.agents/rules/cross-platform-and-io-hygiene.md`](../../.agents/rules/cross-platform-and-io-hygiene.md), [`.agents/rules/supply-chain-and-ci-hygiene.md`](../../.agents/rules/supply-chain-and-ci-hygiene.md)
