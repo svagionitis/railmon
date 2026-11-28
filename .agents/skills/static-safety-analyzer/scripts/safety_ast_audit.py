@@ -24,6 +24,7 @@ import sys
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 DEFAULT_PRODUCTION_TARGETS: Tuple[str, ...] = (
+    "railmon",
     "train_tracker.py",
     "railmon_watchdog.py",
     "railmon_http.py",

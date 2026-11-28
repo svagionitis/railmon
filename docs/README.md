@@ -145,6 +145,7 @@ Detailed engineering plans broken down by subsystem and lifecycle phase.
 | [`p2-3-utcnow-deprecation-warnings-fix-plan.md`](./plans/fixes/p2/p2-3-utcnow-deprecation-warnings-fix-plan.md) | Python 3.12+ `datetime.now(timezone.utc)` migration |
 | [`p2-4-boolean-parameters-to-enums-fix-plan.md`](./plans/fixes/p2/p2-4-boolean-parameters-to-enums-fix-plan.md) | Refactoring boolean flags to explicit self-documenting enums |
 | [`p2-5-function-name-length-violations-fix-plan.md`](./plans/fixes/p2/p2-5-function-name-length-violations-fix-plan.md) | Renaming functions exceeding 30 characters for NASA JPL rule compliance |
+| [`p2-6-phase-3-architectural-decomposition-and-ci-governance-plan.md`](./plans/fixes/p2/p2-6-phase-3-architectural-decomposition-and-ci-governance-plan.md) | Phase 3 — Architectural Decomposition & CI Governance: acyclic 4-layer `railmon/` package decomposition, `TelemetryStore`/`TUIViewState` split + `TelemetryListener` bus, AST layer-boundary verifier, GitHub Actions CI (`Linux`+`Windows`, `mypy --strict`, `ruff`, `bandit`), `protoc` golden GTFS-RT, and `promtool` OpenMetrics gates |
 
 ---
 

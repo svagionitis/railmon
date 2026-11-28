@@ -131,7 +131,7 @@ class TestCLISchedule(unittest.TestCase):
             RailwayAPIError,
             "__init__",
             lambda self, code, msg, url=None: None,
-        ), patch("train_tracker.RailwayGovClient.get_schedule_by_train_number", side_effect=RailwayAPIError(404, "Not Found")), patch("sys.stderr", stderr_capture):
+        ), patch("railmon.cli.commands.schedules.RailwayGovClient.get_schedule_by_train_number", side_effect=RailwayAPIError(404, "Not Found")), patch("sys.stderr", stderr_capture):
             code = run_schedule_mode(args)
 
         self.assertEqual(code, 1)
@@ -145,7 +145,7 @@ class TestCLISchedule(unittest.TestCase):
         args = build_parser().parse_args(["schedule", "IC52"])
 
         stderr_capture = io.StringIO()
-        with patch("train_tracker.RailwayGovClient.get_schedule_by_train_number", side_effect=TimeoutError("Connection timed out")), patch("sys.stderr", stderr_capture):
+        with patch("railmon.cli.commands.schedules.RailwayGovClient.get_schedule_by_train_number", side_effect=TimeoutError("Connection timed out")), patch("sys.stderr", stderr_capture):
             code = run_schedule_mode(args)
 
         self.assertEqual(code, 1)

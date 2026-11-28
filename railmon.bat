@@ -4,15 +4,15 @@ setlocal
 rem Ensure console output code page is UTF-8 for Braille and Greek Unicode support
 chcp 65001 >nul 2>&1
 
-where python >nul 2>nul
+where py >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
-    python "%~dp0railmon" %*
+    py -m railmon %*
     exit /b %ERRORLEVEL%
 )
 
-where py >nul 2>nul
+where python >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
-    py "%~dp0railmon" %*
+    python -m railmon %*
     exit /b %ERRORLEVEL%
 )
 

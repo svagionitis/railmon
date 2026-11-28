@@ -131,7 +131,7 @@ class TestTUICabStream(unittest.TestCase):
         self.assertTrue(is_error)
         self.assertIn("Select a train first", toast or "")
 
-    @patch("train_tracker.launch_cab_stream")
+    @patch("railmon.ingestion.cab_launcher.launch_cab_stream")
     def test_key_w_with_selection_launches_stream(self, mock_launch: MagicMock) -> None:
         mock_launch.return_value = (True, "mpv", "Launched mpv for train 1597.")
         app = self._create_app(is_demo=True)
@@ -151,7 +151,7 @@ class TestTUICabStream(unittest.TestCase):
         self.assertFalse(is_error)
         self.assertIn("Launched cab stream (mpv): 1597", toast or "")
 
-    @patch("train_tracker.launch_cab_stream")
+    @patch("railmon.ingestion.cab_launcher.launch_cab_stream")
     def test_debounce_lock_prevents_duplicate_launches(self, mock_launch: MagicMock) -> None:
         app = self._create_app(is_demo=True)
         pos = create_test_position("T1", "1597")

@@ -274,7 +274,7 @@ class TestCliServe(unittest.TestCase):
 
     def test_main_dispatch_to_serve_mode(self) -> None:
         """TC-CLI-SRV-11: main(['serve', ...]) dispatches to run_serve_mode cleanly."""
-        with patch("train_tracker.run_serve_mode") as mock_run:
+        with patch("railmon.cli.main.run_serve_mode") as mock_run:
             mock_run.return_value = 0
             code = main(["serve", "--port", "8888"])
             self.assertEqual(code, 0)

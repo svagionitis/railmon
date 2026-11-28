@@ -279,7 +279,7 @@ class TestTUITimetableModal(unittest.TestCase):
         mock_client = MagicMock()
         mock_client.get_schedule_by_train_number.return_value = mock_timetable
 
-        with patch("train_tracker.RailwayGovClient", return_value=mock_client):
+        with patch("railmon.ingestion.client.RailwayGovClient", return_value=mock_client):
             app._fetch_timetable_for_train("1597", app.store.get_snapshot().selected_train)
             import time
             for _ in range(50):
@@ -292,7 +292,7 @@ class TestTUITimetableModal(unittest.TestCase):
         self.assertFalse(app._timetable_loading)
 
         # Re-fetch should hit cache without creating client or calling API again
-        with patch("train_tracker.RailwayGovClient") as mock_cls:
+        with patch("railmon.ingestion.client.RailwayGovClient") as mock_cls:
             app._fetch_timetable_for_train("1597", app.store.get_snapshot().selected_train)
             mock_cls.assert_not_called()
 
@@ -474,7 +474,7 @@ class TestTUITimetableModal(unittest.TestCase):
         app.worker.client = MagicMock()
         mock_client = MagicMock()
         mock_client.get_schedule_by_train_number.return_value = mock_sched
-        with patch("train_tracker.RailwayGovClient", return_value=mock_client):
+        with patch("railmon.ingestion.client.RailwayGovClient", return_value=mock_client):
             app._fetch_timetable_for_train("1597", None)
             import time
             for _ in range(50):

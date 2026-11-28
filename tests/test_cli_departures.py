@@ -149,7 +149,7 @@ class TestCLIDepartures(unittest.TestCase):
         parser = build_parser()
         args = parser.parse_args(["departures", "Athens"])
 
-        with patch("train_tracker.RailwayGovClient.get_station_departures") as mock_get:
+        with patch("railmon.cli.commands.schedules.RailwayGovClient.get_station_departures") as mock_get:
             mock_get.side_effect = RailwayAPIError("HTTP 429 Rate Limited")
             with patch("sys.stderr", new=io.StringIO()) as fake_err:
                 code = run_departures_mode(args)

@@ -106,12 +106,13 @@ class TestPackagingAndVersioning(unittest.TestCase):
 
         # Verify dynamic versioning
         self.assertIn('dynamic = ["version"]', content)
-        self.assertIn('version = { attr = "train_tracker.__version__" }', content)
+        self.assertIn('version = { attr = "railmon.domain._version.__version__" }', content)
 
         # Verify entry points
-        self.assertIn('railmon = "train_tracker:main"', content)
+        self.assertIn('railmon = "railmon.cli.main:main"', content)
 
         # Verify package data
+        self.assertIn('"railmon.topology.data" = ["*.json"]', content)
         self.assertIn('"tui.data" = ["*.json"]', content)
 
     def test_runtime_dependencies_purity(self):
@@ -188,7 +189,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
             "uuid",
             "webbrowser",
         }
-        allowed_internal = {"server", "storage", "train_tracker", "tui", "exporter", "gtfs_rt", "railmon_http"}
+        allowed_internal = {"railmon", "server", "storage", "train_tracker", "tui", "exporter", "gtfs_rt", "railmon_http"}
         allowed = allowed_stdlib | allowed_internal
 
         for py_file in server_dir.glob("*.py"):
@@ -255,7 +256,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
             "typing",
             "urllib",
         }
-        allowed_internal = {"exporter", "server", "storage", "train_tracker", "tui", "railmon_http"}
+        allowed_internal = {"railmon", "exporter", "server", "storage", "train_tracker", "tui", "railmon_http"}
         allowed = allowed_stdlib | allowed_internal
 
         for py_file in exporter_dir.glob("*.py"):
@@ -327,7 +328,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
             "urllib",
             "zoneinfo",
         }
-        allowed_internal = {"gtfs_rt", "exporter", "server", "storage", "train_tracker", "tui", "railmon_http"}
+        allowed_internal = {"railmon", "gtfs_rt", "exporter", "server", "storage", "train_tracker", "tui", "railmon_http"}
         allowed = allowed_stdlib | allowed_internal
 
         for py_file in gtfs_dir.glob("*.py"):
@@ -413,7 +414,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
             "urllib",
             "winsound",
         }
-        allowed_internal = {"tui"}
+        allowed_internal = {"railmon", "tui"}
         allowed = allowed_stdlib | allowed_internal
 
         tree = ast.parse(watchdog_file.read_text(encoding="utf-8"), filename=str(watchdog_file))
@@ -461,6 +462,10 @@ class TestPackagingAndVersioning(unittest.TestCase):
         """TC-PKG-15b: Built wheel includes all production modules and GIS JSON assets, without watchdog.py."""
         prod_files = _discover_production_py_files()
         expected_wheel_entries = {rel.as_posix() for rel in prod_files} | {
+            "railmon/topology/data/stations.json",
+            "railmon/topology/data/tracks.json",
+            "railmon/topology/data/infrastructure.json",
+            "railmon/topology/data/speed_limits.json",
             "tui/data/stations.json",
             "tui/data/tracks.json",
             "tui/data/infrastructure.json",
@@ -482,7 +487,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
                 "railmon_http.py",
             ):
                 shutil.copy2(REPO_ROOT / root_file, stage_dir / root_file)
-            for pkg_dir in ("storage", "tui", "server", "exporter", "gtfs_rt"):
+            for pkg_dir in ("railmon", "storage", "tui", "server", "exporter", "gtfs_rt"):
                 shutil.copytree(
                     REPO_ROOT / pkg_dir,
                     stage_dir / pkg_dir,
@@ -637,32 +642,33 @@ class TestPackagingAndVersioning(unittest.TestCase):
         )
 
     def test_gitattributes_and_launcher_line_endings(self):
-        """TC-PKG-18: .gitattributes enforces LF on POSIX launcher railmon and CRLF on .bat scripts."""
+        """TC-PKG-18: .gitattributes enforces LF on POSIX launcher bin/railmon and CRLF on .bat scripts."""
         gitattributes_path = REPO_ROOT / ".gitattributes"
         self.assertTrue(gitattributes_path.exists(), ".gitattributes missing at repo root")
         content = gitattributes_path.read_text(encoding="utf-8")
-        self.assertIn("railmon text eol=lf", content)
+        self.assertIn("bin/railmon text eol=lf", content)
         self.assertIn("*.bat text eol=crlf", content)
 
-        posix_launcher = REPO_ROOT / "railmon"
-        self.assertTrue(posix_launcher.exists(), "POSIX launcher './railmon' missing")
+        posix_launcher = REPO_ROOT / "bin" / "railmon"
+        self.assertTrue(posix_launcher.exists(), "POSIX launcher 'bin/railmon' missing")
         raw_bytes = posix_launcher.read_bytes()
         self.assertNotIn(
             b"\r\n",
             raw_bytes,
-            "POSIX launcher './railmon' contains CRLF line endings (breaks Linux/WSL shebang)",
+            "POSIX launcher 'bin/railmon' contains CRLF line endings (breaks Linux/WSL shebang)",
         )
 
     def test_railmon_http_is_pure_stdlib_acyclic_leaf(self):
-        """TC-PKG-19: railmon_http.py is packaged and imports strictly Python stdlib (zero internal/PyPI deps)."""
+        """TC-PKG-19: railmon/http/base.py is packaged and imports strictly Python stdlib (zero internal/PyPI deps)."""
         parsed = _parse_pyproject()
         setuptools_cfg = parsed["tool"]["setuptools"]
         self.assertIn("railmon_http", setuptools_cfg["py-modules"])
+        self.assertIn("railmon.http", setuptools_cfg["packages"])
         self.assertIn("railmon_http.py", parsed["tool"]["ruff"]["src"])
         self.assertIn("railmon_http", parsed["tool"]["coverage"]["run"]["source"])
 
-        http_file = REPO_ROOT / "railmon_http.py"
-        self.assertTrue(http_file.exists(), "railmon_http.py missing at repository root")
+        http_file = REPO_ROOT / "railmon" / "http" / "base.py"
+        self.assertTrue(http_file.exists(), "railmon/http/base.py missing")
 
         allowed_stdlib = {
             "dataclasses",

@@ -53,10 +53,11 @@ dev = [
     "black>=23.7.0",
     "ruff>=0.4.0",
     "bandit>=1.7.5",
+    "build>=1.0.0",
 ]
 
 [project.scripts]
-railmon = "train_tracker:main"
+railmon = "railmon.cli.main:main"
 
 [project.urls]
 Homepage = "https://railway.gov.gr"
@@ -64,13 +65,38 @@ Repository = "https://github.com/svagionitis/railmon"
 Issues = "https://github.com/svagionitis/railmon/issues"
 
 [tool.setuptools.dynamic]
-version = { attr = "train_tracker.__version__" }
+version = { attr = "railmon.domain._version.__version__" }
 
 [tool.setuptools]
 py-modules = ["train_tracker", "railmon_watchdog", "railmon_http"]
-packages = ["storage", "tui", "tui.data", "server", "exporter", "gtfs_rt"]
+packages = [
+    "railmon",
+    "railmon.domain",
+    "railmon.topology",
+    "railmon.topology.data",
+    "railmon.safety",
+    "railmon.store",
+    "railmon.storage",
+    "railmon.ingestion",
+    "railmon.alerts",
+    "railmon.http",
+    "railmon.http.web",
+    "railmon.http.metrics",
+    "railmon.http.gtfs_rt",
+    "railmon.tui",
+    "railmon.cli",
+    "railmon.cli.commands",
+    "railmon.cli.formatters",
+    "storage",
+    "tui",
+    "tui.data",
+    "server",
+    "exporter",
+    "gtfs_rt",
+]
 
 [tool.setuptools.package-data]
+"railmon.topology.data" = ["*.json"]
 "tui.data" = ["*.json"]
 
 # Tool configurations
@@ -97,6 +123,9 @@ disallow_untyped_decorators = true
 no_implicit_optional = true
 no_implicit_reexport = true
 strict_equality = true
+
+[[tool.mypy.overrides]]
+module = ["_curses", "curses", "winsound"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -107,7 +136,7 @@ disallow_incomplete_defs = false
 [tool.ruff]
 target-version = "py310"
 line-length = 100
-src = ["train_tracker.py", "railmon_watchdog.py", "railmon_http.py", "storage", "tui", "server", "exporter", "gtfs_rt", "tests"]
+src = ["railmon", "train_tracker.py", "railmon_watchdog.py", "railmon_http.py", "storage", "tui", "server", "exporter", "gtfs_rt", "scripts", "tests"]
 
 [tool.ruff.lint]
 # Enforces MISRA / AUTOSAR / NASA JPL style static safety rules:
@@ -128,7 +157,7 @@ exclude_dirs = ["tests"]
 skips = ["B311"]
 
 [tool.coverage.run]
-source = ["train_tracker", "railmon_watchdog", "railmon_http", "storage", "tui", "server", "exporter", "gtfs_rt"]
+source = ["railmon", "train_tracker", "railmon_watchdog", "railmon_http", "storage", "tui", "server", "exporter", "gtfs_rt"]
 omit = ["tests/*"]
 
 [tool.coverage.report]

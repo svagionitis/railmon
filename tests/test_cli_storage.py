@@ -211,7 +211,7 @@ class TestCLIStorageParsing(unittest.TestCase):
 class TestCLIRouting(unittest.TestCase):
     """Test suite for main() routing to Phase 4 handlers."""
 
-    @patch("train_tracker.run_record_mode", return_value=0)
+    @patch("railmon.cli.main.run_record_mode", return_value=0)
     def test_main_routes_to_record_mode(self, mock_rec):
         """TC-CLI-P4-10: main(['record']) invokes run_record_mode."""
         ret = main(["record", "--demo", "--db", "test_rec.db"])
@@ -226,14 +226,14 @@ class TestCLIRouting(unittest.TestCase):
             reconnect_delay=3.0,
         )
 
-    @patch("train_tracker.run_history_mode", return_value=0)
+    @patch("railmon.cli.main.run_history_mode", return_value=0)
     def test_main_routes_to_history_mode(self, mock_hist):
         """TC-CLI-P4-11: main(['history', 'stats']) invokes run_history_mode."""
         ret = main(["history", "stats", "--db", "seeded.db"])
         self.assertEqual(ret, 0)
         mock_hist.assert_called_once()
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_main_routes_to_tui_with_record(self, mock_tui):
         """TC-CLI-P4-12: main(['--tui', '--record']) passes record=True."""
         ret = main(["--tui", "--record", "--db", "tui_hist.db"])
@@ -248,7 +248,7 @@ class TestCLIRouting(unittest.TestCase):
             glyph_mode=GlyphMode.AUTO,
         )
 
-    @patch("train_tracker.run_plain_stream_mode")
+    @patch("railmon.cli.main.run_plain_stream_mode")
     def test_main_routes_to_stream_with_record(self, mock_stream):
         """TC-CLI-P4-13: main(['--record']) passes record=True to stream."""
         ret = main(["--record", "--db", "stream_rec.db"])
@@ -261,7 +261,7 @@ class TestCLIRouting(unittest.TestCase):
             deadband=DeadbandFilterMode.ENABLED,
         )
 
-    @patch("train_tracker.run_record_mode", return_value=0)
+    @patch("railmon.cli.main.run_record_mode", return_value=0)
     def test_main_passes_retention_days_and_archive_path_to_run_record_mode(self, mock_rec):
         """TC-CLI-P4-15: main(['record', '--retention-days', '30', '--archive-db', 'arch.db']) forwards archival options."""
         ret = main([

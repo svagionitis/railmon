@@ -1,0 +1,149 @@
+name: Railmon CI Quality & Governance Gate
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-matrix:
+    name: Unit & Integration Suite (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-cov
+          if [ "${{ runner.os }}" = "Windows" ]; then python -m pip install windows-curses; fi
+        shell: bash
+      - name: Run unittest discovery
+        run: python -m unittest discover -s tests
+      - name: Run pytest with coverage
+        run: pytest --cov=railmon --cov-report=term-missing
+
+  static-governance:
+    name: Static Safety, Typing & Architecture Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dev linters
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: AST 4-Layer Architecture & Acyclicity Gate
+        run: python scripts/check_architecture.py --strict
+      - name: MISRA/AUTOSAR/JPL Static Safety AST Gate
+        run: python .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict
+      - name: Ruff Lint Check
+        run: ruff check railmon scripts tests
+      - name: Bandit Security Scan
+        run: bandit -r railmon -c pyproject.toml
+      - name: Mypy Strict Type Check (Layer 2 & Governance)
+        run: mypy --strict railmon/domain scripts/check_architecture.py
+
+  packaging-headless-smoke:
+    name: Wheel Build & Headless Smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+      - name: Install wheel into isolated --no-deps venv outside repo
+        shell: bash
+        run: |
+          python -m venv /tmp/railmon-smoke-venv
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            VENV_PY="/tmp/railmon-smoke-venv/Scripts/python.exe"
+          else
+            VENV_PY="/tmp/railmon-smoke-venv/bin/python"
+          fi
+          "$VENV_PY" -m pip install --no-deps dist/railmon-*.whl
+          cd /tmp
+          "$VENV_PY" -m railmon --version
+          "$VENV_PY" -m railmon --help >/dev/null
+          "$VENV_PY" -c "import sys; sys.modules['curses']=None; sys.modules['_curses']=None; import railmon.domain, railmon.topology, railmon.safety, railmon.store, railmon.storage, railmon.ingestion, railmon.alerts, railmon.http.base, railmon.http.web, railmon.http.metrics, railmon.http.gtfs_rt; assert len(railmon.topology.load_stations()) > 0; print('Headless wheel smoke OK')"
+
+  protocol-golden-gates:
+    name: External Protocol Golden Gates (protoc GTFS-RT & promtool OpenMetrics)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate GTFS-RT Binary Feeds with Official gtfs-realtime-bindings (protoc)
+        run: |
+          python -m pip install --upgrade pip gtfs-realtime-bindings
+          RAILMON_REQUIRE_PROTOC_GOLDEN=1 python -m unittest tests/test_ci_golden_specs.py
+      - name: Validate Live /metrics Scrape with Official Prometheus promtool
+        shell: bash
+        run: |
+          PROM_VER="2.55.1"
+          curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VER}/prometheus-${PROM_VER}.linux-amd64.tar.gz" -o /tmp/prom.tar.gz
+          tar -xzf /tmp/prom.tar.gz -C /tmp "prometheus-${PROM_VER}.linux-amd64/promtool"
+          PROMTOOL="/tmp/prometheus-${PROM_VER}.linux-amd64/promtool"
+          python -c "
+          import time, urllib.request
+          from railmon.http.metrics import ExporterConfig, MetricsServer
+          from railmon.store import TrainStateStore
+          from railmon.tui.mock_engine import MockTelemetryEngine
+          store = TrainStateStore()
+          engine = MockTelemetryEngine()
+          store.update_positions(engine.step(5.0))
+          srv = MetricsServer(store=store, config=ExporterConfig(host='127.0.0.1', port=0))
+          srv.start(background=True)
+          try:
+              port = srv.bound_port
+              for accept, out in [
+                  ('application/openmetrics-text; version=1.0.0', '/tmp/metrics_om.txt'),
+                  ('text/plain; version=0.0.4', '/tmp/metrics_prom.txt'),
+              ]:
+                  req = urllib.request.Request(f'http://127.0.0.1:{port}/metrics', headers={'Accept': accept})
+                  with urllib.request.urlopen(req, timeout=5) as resp:
+                      open(out, 'wb').write(resp.read())
+          finally:
+              srv.stop()
+          "
+          "$PROMTOOL" check metrics < /tmp/metrics_om.txt
+          "$PROMTOOL" check metrics < /tmp/metrics_prom.txt
+
+  docs-and-storage-benchmark:
+    name: Documentation Relative Paths & SQLite Storage Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify zero absolute paths or file:// URI links in docs
+        shell: bash
+        run: |
+          ! grep -REn '\]\((file://|/home/|/Users/|[A-Za-z]:\\\\)' docs/ README.md .agents/
+      - name: Run SQLite Storage Benchmark Smoke Gate
+        run: python scripts/benchmark_storage.py

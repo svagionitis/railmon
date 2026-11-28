@@ -93,7 +93,7 @@ class TestCLICabStream(unittest.TestCase):
         self.assertFalse(data["hasStream"])
         self.assertEqual(data["status"], "UNAVAILABLE")
 
-    @patch("train_tracker.launch_cab_stream")
+    @patch("railmon.cli.commands.schedules.launch_cab_stream")
     def test_cli_cab_interactive_launch(self, mock_launch: MagicMock) -> None:
         """Verify standard CLI command launches player and prints status message."""
         mock_launch.return_value = (True, "mpv", "Launched mpv for train 1597.")
@@ -111,7 +111,7 @@ class TestCLICabStream(unittest.TestCase):
         self.assertIn("Stream Online", out)
         self.assertIn("Launched mpv for train 1597", out)
 
-    @patch("train_tracker.launch_cab_stream")
+    @patch("railmon.cli.commands.schedules.launch_cab_stream")
     def test_cli_cab_browser_flag(self, mock_launch: MagicMock) -> None:
         """Verify --browser flag forwards 'browser' preferred player."""
         mock_launch.return_value = (True, "browser", "Opened stream in default web browser.")

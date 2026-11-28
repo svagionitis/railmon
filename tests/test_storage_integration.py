@@ -179,7 +179,7 @@ class TestHeadlessRecordDaemon(unittest.TestCase):
                 if call_count >= 3:
                     raise KeyboardInterrupt()
 
-        with patch("train_tracker.RailwayGovClient.stream_train_positions", side_effect=_mock_stream):
+        with patch("railmon.cli.commands.core.RailwayGovClient.stream_train_positions", side_effect=_mock_stream):
             with patch("sys.stdout", new_callable=io.StringIO) as mock_out:
                 ret = run_record_mode(
                     db_path=self.db_path,

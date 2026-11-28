@@ -128,7 +128,7 @@ class TestCLIWatchExecution(TestCase):
         def single_batch_stream(*args: object, **kwargs: object):
             yield [pos]
 
-        with patch("train_tracker._resolve_plain_stream_source") as mock_res:
+        with patch("railmon.cli.commands.schedules._resolve_plain_stream_source") as mock_res:
             mock_res.return_value = (single_batch_stream(), "Mock Source")
             with patch("sys.stdout", new_callable=io.StringIO) as mock_out:
                 ret = run_watch_mode(mock_args)
@@ -191,7 +191,7 @@ class TestCLIWatchExecution(TestCase):
         def single_batch_stream(*args: object, **kwargs: object):
             yield [pos]
 
-        with patch("train_tracker._resolve_plain_stream_source") as mock_res:
+        with patch("railmon.cli.commands.schedules._resolve_plain_stream_source") as mock_res:
             mock_res.return_value = (single_batch_stream(), "Mock Source")
             with patch("sys.stdout", new_callable=io.StringIO) as mock_out:
                 ret = run_watch_mode(mock_args)

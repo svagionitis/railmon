@@ -265,49 +265,32 @@ curl http://127.0.0.1:8085/gtfs-rt/feed.json
 
 ## Repository Architecture
 
-- [`railmon`](./railmon): Executable wrapper script.
+- [`railmon/`](./railmon): Strict 4-layer acyclic Python package (enforced by [`scripts/check_architecture.py`](./scripts/check_architecture.py)):
+  - **Layer 2 (Pure Headless Domain & GIS Engine):** [`railmon/domain/`](./railmon/domain) (DTOs, enums, Athens EET/EEST timezone, logging, signals, `_version.py`), [`railmon/topology/`](./railmon/topology) (GIS JSON datasets, geometry, snapping, corridors, station names), and [`railmon/safety/`](./railmon/safety) (speed, sensor health, along-track conflict watchdogs).
+  - **Layer 3 (Application Services & Persistence):** [`railmon/store/`](./railmon/store) (CoW `TelemetryStore` + `TelemetryListener` bus), [`railmon/storage/`](./railmon/storage) (SQLite WAL `db`, `schema`, `recorder`, `repository`, `analytics`, `exporters`, `archiver`), [`railmon/ingestion/`](./railmon/ingestion) (`RailwayGovClient`, `StreamWorker`, `ReplayWorker`, cab launcher), and [`railmon/alerts/`](./railmon/alerts) (watchdog evaluator + safe dispatchers).
+  - **Layer 4 (Presentation & Daemon Adapters):** [`railmon/http/`](./railmon/http) (pure-stdlib acyclic leaf [`base.py`](./railmon/http/base.py), `web/` Web Map SPA + SSE hub, `metrics/` Prometheus/OpenMetrics exporter, `gtfs_rt/` Proto2 GTFS-RT v2.0 server/exporter), [`railmon/tui/`](./railmon/tui) (curses app, Braille canvas, renderer, theme, view state, mock simulator), and [`railmon/cli/`](./railmon/cli) (modular parser, commands, table formatters, `main.py`).
+- [`bin/railmon`](./bin/railmon) & [`railmon.bat`](./railmon.bat): Cross-platform launcher wrappers (also runnable via `python -m railmon`).
 - [`pyproject.toml`](./pyproject.toml): PEP 517 / PEP 518 / PEP 621 packaging specification, dynamic versioning, and unified tool configuration.
-- [`train_tracker.py`](./train_tracker.py): Core HTTP/SSE API client, data models, and CLI argument parsing.
-- [`railmon_watchdog.py`](./railmon_watchdog.py): Train trip watchdog evaluator, proximity calculations, and multimodal push alert dispatchers.
-- [`railmon_http.py`](./railmon_http.py): Shared zero-dependency bounded HTTP/1.1 server and request handler base (`BoundedHTTPServer`, `BoundedHTTPRequestHandler`, monotonic Slowloris header deadline, connection semaphore, and RFC 9112 `503` overload rejection).
-- [`tui/`](./tui): Modular curses terminal user interface:
-  - [`tui/geo.py`](./tui/geo.py): EPSG:4326 to Braille canvas (2x4 dot matrix) projection engine.
-  - [`tui/state.py`](./tui/state.py): Thread-safe telemetry state store and snapshot generation.
-  - [`tui/renderer.py`](./tui/renderer.py): Curses multi-pane layout, Braille drawing, and UTF-8 UI renderer.
-  - [`tui/mock_engine.py`](./tui/mock_engine.py): Offline physics simulation and track graph kinematics.
-  - [`tui/stream_worker.py`](./tui/stream_worker.py): Background SSE ingestion thread.
-  - [`tui/app.py`](./tui/app.py): Application coordinator and event loop.
-- [`storage/`](./storage): Embedded SQLite historical persistence subsystem:
-  - [`storage/db.py`](./storage/db.py): High-performance WAL connection coordinator.
-  - [`storage/recorder.py`](./storage/recorder.py): Asynchronous background batch persistence daemon.
-  - [`storage/filter.py`](./storage/filter.py): Deadband filtering and coordinate compression engine.
-  - [`storage/repository.py`](./storage/repository.py): Analytical query engine, DTOs, and GeoJSON/CSV exporters.
-  - [`storage/cli_formatters.py`](./storage/cli_formatters.py): Zero-dependency tabular terminal reporting formatters.
-- [`exporter/`](./exporter): Zero-dependency Prometheus & OpenMetrics operational exporter subsystem:
-  - [`exporter/models.py`](./exporter/models.py): MetricType, Sample, and MetricFamily data transfer models.
-  - [`exporter/formatter.py`](./exporter/formatter.py): Prometheus 0.0.4 and OpenMetrics 1.0.0 serialization engines.
-  - [`exporter/collector.py`](./exporter/collector.py): Pluggable domain telemetry, watchdog, stream, and storage collectors.
-  - [`exporter/server.py`](./exporter/server.py): Multi-threaded HTTP server daemon with content negotiation and health probe.
-- [`gtfs_rt/`](./gtfs_rt): Zero-dependency GTFS-Realtime v2.0 Protocol Buffer feed exporter subsystem:
-  - [`gtfs_rt/wire.py`](./gtfs_rt/wire.py): Native iterative Proto2 binary wire encoder/decoder.
-  - [`gtfs_rt/models.py`](./gtfs_rt/models.py): Frozen GTFS-RT v2.0 DTOs, binary `.to_proto()`/`.from_proto()`, and ProtoJSON serializers.
-  - [`gtfs_rt/mapper.py`](./gtfs_rt/mapper.py): Hellenic Railways domain mapper, `Europe/Athens` date handling, consist deduplication, and caches.
-  - [`gtfs_rt/exporter.py`](./gtfs_rt/exporter.py): Atomic file writer, SQLite historical bridge, and `.pb` inspector.
-  - [`gtfs_rt/server.py`](./gtfs_rt/server.py): Multi-threaded HTTP feed server with `ETag`/`304`, `gzip`, and CORS.
-- [`scripts/`](./scripts): Development and profiling utilities:
+- [`train_tracker.py`](./train_tracker.py), [`railmon_watchdog.py`](./railmon_watchdog.py), [`railmon_http.py`](./railmon_http.py), [`tui/`](./tui), [`storage/`](./storage), [`server/`](./server), [`exporter/`](./exporter), [`gtfs_rt/`](./gtfs_rt): Backwards-compatible `v0.x` facade shims re-exporting `railmon.*`.
+- [`scripts/`](./scripts): Governance and profiling utilities:
+  - [`scripts/check_architecture.py`](./scripts/check_architecture.py): Zero-dependency AST 4-layer boundary, acyclicity, and monkey-patch governance verifier.
   - [`scripts/benchmark_storage.py`](./scripts/benchmark_storage.py): Ingestion throughput, read latency, and deadband benchmarking harness.
-- [`docs/historical-storage-sqlite.md`](./docs/architecture/historical-storage-sqlite.md): Complete schema reference, CLI guide, and SQL analytical recipe cookbook.
+- [`.github/workflows/ci.yml`](./.github/workflows/ci.yml): Automated Linux + Windows CI pipeline (`unittest`/`pytest`, `ruff`, `mypy --strict`, `bandit`, `safety_ast_audit.py --strict`, `check_architecture.py --strict`, isolated `--no-deps` wheel smoke test, `protoc` GTFS-RT golden validation, and `promtool` OpenMetrics validation).
+- [`docs/architecture/historical-storage-sqlite.md`](./docs/architecture/historical-storage-sqlite.md): Complete schema reference, CLI guide, and SQL analytical recipe cookbook.
 - [`docs/architecture/architecture.md`](./docs/architecture/architecture.md): In-depth architectural analysis and reverse engineering report of the `railway.gov.gr` platform.
 - [`docs/architecture/railway-gov-gr-api-reference.md`](./docs/architecture/railway-gov-gr-api-reference.md): Detailed `railway.gov.gr` REST, GeoJSON MSD, SSE streaming, media proxy, and auth API reference.
-- [`docs/tui-feature-enhancements.md`](./docs/architecture/tui-feature-enhancements.md): Interactive, analytical, and geospatial Curses TUI feature enhancement specification.
-- [`tests/`](./tests): Comprehensive automated test suite (380+ tests).
+- [`docs/architecture/tui-feature-enhancements.md`](./docs/architecture/tui-feature-enhancements.md): Interactive, analytical, and geospatial Curses TUI feature enhancement specification.
+- [`tests/`](./tests): Comprehensive automated test suite (1,085+ tests).
 
 ---
 
-## Running Automated Tests
+## Running Automated Tests & Governance Gates
 
 ```bash
-python3 -m unittest discover tests
+python3 -m unittest discover -s tests
+python3 scripts/check_architecture.py --strict
+python3 .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict
+```
 ```
 
 ---

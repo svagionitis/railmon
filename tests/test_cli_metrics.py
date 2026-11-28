@@ -120,7 +120,7 @@ class TestCliMetrics(unittest.TestCase):
 
     def test_dispatch_routing(self) -> None:
         """TC-CLI-MET-05: _dispatch_cli_mode routes metrics, exporter, prometheus to run_metrics_mode."""
-        with patch("train_tracker.run_metrics_mode") as mock_run:
+        with patch("railmon.cli.main.run_metrics_mode") as mock_run:
             mock_run.return_value = 0
 
             args1 = self.parser.parse_args(["metrics"])
@@ -142,7 +142,7 @@ class TestCliMetrics(unittest.TestCase):
         stop_event.set()
 
         with patch("sys.stderr", stderr_buf), \
-             patch("train_tracker.install_signal_handlers") as mock_signals:
+             patch("railmon.cli.commands.daemons.install_signal_handlers") as mock_signals:
             mock_signals.return_value.__enter__.return_value = stop_event
 
             code = run_metrics_mode(args)
@@ -204,7 +204,7 @@ class TestCliMetrics(unittest.TestCase):
 
         threading.Thread(target=_stop_later, daemon=True).start()
 
-        with patch("train_tracker.install_signal_handlers") as mock_signals:
+        with patch("railmon.cli.commands.daemons.install_signal_handlers") as mock_signals:
             mock_signals.return_value.__enter__.return_value = stop_event
 
             stdout_buf = io.StringIO()
@@ -215,7 +215,7 @@ class TestCliMetrics(unittest.TestCase):
 
     def test_main_dispatch_to_metrics_mode(self) -> None:
         """Verify main(['metrics', ...]) dispatches cleanly."""
-        with patch("train_tracker.run_metrics_mode") as mock_run:
+        with patch("railmon.cli.main.run_metrics_mode") as mock_run:
             mock_run.return_value = 0
             code = main(["metrics", "--port", "9150"])
             self.assertEqual(code, 0)

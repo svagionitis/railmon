@@ -389,7 +389,7 @@ class TestAppThemeControls(unittest.TestCase):
         self.assertEqual(app.search_buffer, "ICK")
         self.assertEqual(app.store.get_snapshot().theme_profile, ThemeProfile.AZURE)
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_cli_theme_argument_passed_to_run_tui_mode(self, mock_run_tui: MagicMock) -> None:
         """Verify passing --theme passes the theme to run_tui_mode."""
         import train_tracker

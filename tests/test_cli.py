@@ -118,7 +118,7 @@ class TestCLIArgumentParser(unittest.TestCase):
 class TestCLIDispatchAndLifecycle(unittest.TestCase):
     """Test suite for CLI dispatch routing and process lifecycle safety."""
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_main_routes_to_tui_live(self, mock_run_tui):
         """TC-CLI-02b: main() routes --tui to run_tui_mode(source=TelemetrySource.LIVE)."""
         ret = main(["--tui", "--fps", "25.0"])
@@ -127,7 +127,7 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
             source=TelemetrySource.LIVE, fps=25.0, reconnect_delay=3.0, glyph_mode=GlyphMode.AUTO
         )
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_main_routes_to_tui_demo(self, mock_run_tui):
         """TC-CLI-03b: main() routes --tui --demo to run_tui_mode(source=TelemetrySource.DEMO)."""
         ret = main(["--tui", "--demo"])
@@ -136,28 +136,28 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
             source=TelemetrySource.DEMO, fps=15.0, reconnect_delay=3.0, glyph_mode=GlyphMode.AUTO
         )
 
-    @patch("train_tracker.run_plain_stream_mode")
+    @patch("railmon.cli.main.run_plain_stream_mode")
     def test_main_routes_to_plain_stream(self, mock_plain):
         """TC-CLI-04b: main() routes default to run_plain_stream_mode."""
         ret = main([])
         self.assertEqual(ret, 0)
         mock_plain.assert_called_once_with(source=TelemetrySource.LIVE, reconnect_delay=3.0)
 
-    @patch("train_tracker.run_plain_stream_mode")
+    @patch("railmon.cli.main.run_plain_stream_mode")
     def test_main_routes_to_plain_demo(self, mock_plain):
         """TC-CLI-04c: main() routes --demo to run_plain_stream_mode(source=TelemetrySource.DEMO)."""
         ret = main(["--demo", "--reconnect-delay", "4.0"])
         self.assertEqual(ret, 0)
         mock_plain.assert_called_once_with(source=TelemetrySource.DEMO, reconnect_delay=4.0)
 
-    @patch("train_tracker.run_schedules_mode")
+    @patch("railmon.cli.main.run_schedules_mode")
     def test_main_routes_to_schedules(self, mock_schedules):
         """TC-CLI-05b: main() routes schedules to run_schedules_mode()."""
         ret = main(["schedules"])
         self.assertEqual(ret, 0)
         mock_schedules.assert_called_once()
 
-    @patch("train_tracker.run_plain_stream_mode", side_effect=KeyboardInterrupt)
+    @patch("railmon.cli.main.run_plain_stream_mode", side_effect=KeyboardInterrupt)
     def test_keyboard_interrupt_plain(self, mock_plain):
         """TC-CLI-11: KeyboardInterrupt is handled cleanly and returns 0."""
         with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
@@ -165,7 +165,7 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
             self.assertEqual(ret, 0)
             self.assertIn("Process interrupted by user.", mock_stdout.getvalue())
 
-    @patch("train_tracker.is_tty_supported", return_value=True)
+    @patch("railmon.cli.main.is_tty_supported", return_value=True)
     @patch("tui.app.run_tui", side_effect=RuntimeError("Simulated Curses crash"))
     @patch("tui.stream_worker.StreamWorker.start")
     @patch("tui.stream_worker.StreamWorker.stop")
@@ -182,8 +182,8 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
         train_tracker.demo_cli()
         mock_main.assert_called_once()
 
-    @patch("train_tracker.is_tty_supported", return_value=True)
-    @patch("train_tracker.run_plain_stream_mode")
+    @patch("railmon.cli.main.is_tty_supported", return_value=True)
+    @patch("railmon.cli.main.run_plain_stream_mode")
     @patch("sys.platform", "win32")
     def test_run_tui_mode_windows_missing_curses(self, mock_plain, mock_is_tty):
         """Verify friendly error message and fallback on Windows when windows-curses is missing."""
@@ -196,7 +196,7 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
 
         with patch("builtins.__import__", side_effect=fake_import):
             with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
-                train_tracker.run_tui_mode(demo=True)
+                railmon.cli.main.run_tui_mode(demo=True)
                 self.assertIn("windows-curses", mock_stderr.getvalue())
                 mock_plain.assert_called_once_with(
                     source=TelemetrySource.DEMO,
@@ -208,8 +208,8 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
                     archive_path=None,
                 )
 
-    @patch("train_tracker.is_tty_supported", return_value=True)
-    @patch("train_tracker.run_plain_stream_mode")
+    @patch("railmon.cli.main.is_tty_supported", return_value=True)
+    @patch("railmon.cli.main.run_plain_stream_mode")
     @patch("sys.platform", "linux")
     def test_run_tui_mode_linux_missing_curses(self, mock_plain, mock_is_tty):
         """Verify graceful plain-text fallback on Linux when _curses is unavailable."""
@@ -222,7 +222,7 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
 
         with patch("builtins.__import__", side_effect=fake_import):
             with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
-                train_tracker.run_tui_mode(demo=True)
+                railmon.cli.main.run_tui_mode(demo=True)
                 err_out = mock_stderr.getvalue()
                 self.assertIn("curses", err_out.lower())
                 self.assertIn("python3-curses", err_out)
@@ -236,8 +236,8 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
                     archive_path=None,
                 )
 
-    @patch("train_tracker.is_tty_supported", return_value=True)
-    @patch("train_tracker.run_plain_stream_mode")
+    @patch("railmon.cli.main.is_tty_supported", return_value=True)
+    @patch("railmon.cli.main.run_plain_stream_mode")
     @patch("sys.platform", "linux")
     def test_run_tui_mode_reraises_unrelated_import_error(self, mock_plain, mock_is_tty):
         """Verify unrelated ImportError/ModuleNotFoundError is not masked as missing curses."""
@@ -250,14 +250,14 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
 
         with patch("builtins.__import__", side_effect=fake_import):
             with self.assertRaises(ModuleNotFoundError):
-                train_tracker.run_tui_mode(demo=True)
+                railmon.cli.main.run_tui_mode(demo=True)
             mock_plain.assert_not_called()
 
 
 class TestCLISchedulesResilience(unittest.TestCase):
     """Test suite for railmon schedules CLI resilience and error handling."""
 
-    @patch("train_tracker.RailwayGovClient.get_upcoming_schedules")
+    @patch("railmon.cli.commands.core.RailwayGovClient.get_upcoming_schedules")
     def test_run_schedules_mode_success(self, mock_schedules):
         """TC-CLI-13: run_schedules_mode prints upcoming timetables and returns 0."""
         mock_schedules.return_value = [
@@ -269,24 +269,24 @@ class TestCLISchedulesResilience(unittest.TestCase):
             }
         ]
         with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
-            ret = train_tracker.run_schedules_mode()
+            ret = railmon.cli.main.run_schedules_mode()
             self.assertEqual(ret, 0)
             out = mock_stdout.getvalue()
             self.assertIn("Train  1597", out)
             self.assertIn("Αθήνα -> Θεσσαλονίκη", out)
 
-    @patch("train_tracker.RailwayGovClient.get_upcoming_schedules")
+    @patch("railmon.cli.commands.core.RailwayGovClient.get_upcoming_schedules")
     def test_run_schedules_mode_network_failure(self, mock_schedules):
         """TC-CLI-14: Network failure outputs clean error to stderr without traceback and returns 1."""
         mock_schedules.side_effect = train_tracker.RailwayAPIError("Connection refused by peer")
         with patch("sys.stdout", new_callable=io.StringIO):
             with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
-                ret = train_tracker.run_schedules_mode()
+                ret = railmon.cli.main.run_schedules_mode()
                 self.assertEqual(ret, 1)
                 self.assertIn("[Error] Failed to fetch train timetables", mock_stderr.getvalue())
                 self.assertIn("Connection refused by peer", mock_stderr.getvalue())
 
-    @patch("train_tracker.RailwayGovClient.get_upcoming_schedules")
+    @patch("railmon.cli.commands.core.RailwayGovClient.get_upcoming_schedules")
     def test_main_schedules_returns_exit_code_1_on_failure(self, mock_schedules):
         """TC-CLI-15: main(['schedules']) returns 1 when schedule retrieval fails."""
         mock_schedules.side_effect = train_tracker.RailwayAPIError("HTTP 503 Server Error")
@@ -302,14 +302,14 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
     def test_is_tty_supported_true_and_false(self):
         """TC-TTY-01: is_tty_supported reflects sys.stdout.isatty status."""
         with patch("sys.stdout.isatty", return_value=True):
-            self.assertTrue(train_tracker.is_tty_supported())
+            self.assertTrue(railmon.cli.main.is_tty_supported())
 
         with patch("sys.stdout.isatty", return_value=False):
-            self.assertFalse(train_tracker.is_tty_supported())
+            self.assertFalse(railmon.cli.main.is_tty_supported())
 
         mock_stdout = object()
         with patch("sys.stdout", mock_stdout):
-            self.assertFalse(train_tracker.is_tty_supported())
+            self.assertFalse(railmon.cli.main.is_tty_supported())
 
     def test_run_tui_raises_curses_error_on_non_tty(self):
         """TC-TTY-02: tui.app.run_tui raises curses.error when sys.stdout is not a TTY."""
@@ -326,12 +326,12 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
                 run_tui(store=mock_store, worker=mock_worker)
             self.assertIn("not an interactive TTY", str(ctx.exception))
 
-    @patch("train_tracker.run_plain_stream_mode")
-    @patch("train_tracker.is_tty_supported", return_value=False)
+    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.main.is_tty_supported", return_value=False)
     def test_run_tui_mode_falls_back_on_non_tty(self, mock_is_tty, mock_plain):
         """TC-TTY-03: run_tui_mode falls back to run_plain_stream_mode when stdout is not a TTY."""
         with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
-            train_tracker.run_tui_mode(
+            railmon.cli.main.run_tui_mode(
                 source=TelemetrySource.DEMO,
                 reconnect_delay=5.0,
                 recording=RecordingMode.ENABLED,
@@ -351,8 +351,8 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
                 archive_path="test_arch.db",
             )
 
-    @patch("train_tracker.run_plain_stream_mode")
-    @patch("train_tracker.is_tty_supported", return_value=True)
+    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.main.is_tty_supported", return_value=True)
     def test_run_tui_mode_falls_back_on_curses_error(self, mock_is_tty, mock_plain):
         """TC-TTY-04: run_tui_mode catches curses.error and falls back to plain stream."""
         try:
@@ -365,7 +365,7 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
             with patch("tui.stream_worker.StreamWorker.start") as mock_start:
                 with patch("tui.stream_worker.StreamWorker.stop") as mock_stop:
                     with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
-                        train_tracker.run_tui_mode(
+                        railmon.cli.main.run_tui_mode(
                             source=TelemetrySource.DEMO,
                             reconnect_delay=4.0,
                             recording=RecordingMode.DISABLED,
@@ -383,8 +383,8 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
                             archive_path=None,
                         )
 
-    @patch("train_tracker.run_plain_stream_mode")
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_headless_and_daemon_flags_override_tui(self, mock_tui, mock_plain):
         """TC-TTY-05: --headless and --daemon bypass TUI and dispatch to plain stream."""
         # 1. --headless overrides --tui
@@ -407,8 +407,8 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
         mock_tui.assert_not_called()
         mock_plain.assert_called_once_with(source=TelemetrySource.LIVE, reconnect_delay=3.0)
 
-    @patch("train_tracker.run_plain_stream_mode")
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_headless_with_record_forwards_storage_parameters(self, mock_tui, mock_plain):
         """TC-TTY-06: --headless with --record passes storage options to run_plain_stream_mode."""
         ret = main([
@@ -439,7 +439,7 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
 class TestCLIASCIIFallbackRouting(unittest.TestCase):
     """Test suite for --ascii CLI argument routing and run_tui_mode propagation."""
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_main_tui_forwards_ascii_flag(self, mock_tui):
         """TC-ASCII-01: Verify main passes ascii_mode=True when --ascii is provided."""
         ret = main(["--tui", "--ascii"])
@@ -451,7 +451,7 @@ class TestCLIASCIIFallbackRouting(unittest.TestCase):
             glyph_mode=GlyphMode.ASCII,
         )
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_main_tui_default_ascii_false(self, mock_tui):
         """TC-ASCII-02: Verify main does not pass ascii_mode by default, allowing auto-detection."""
         ret = main(["--tui"])
@@ -463,7 +463,7 @@ class TestCLIASCIIFallbackRouting(unittest.TestCase):
             glyph_mode=GlyphMode.AUTO,
         )
 
-    @patch("train_tracker.is_tty_supported", return_value=True)
+    @patch("railmon.cli.main.is_tty_supported", return_value=True)
     @patch("tui.app.run_tui")
     def test_run_tui_mode_forwards_ascii_mode(self, mock_run_tui, mock_tty):
         """TC-ASCII-03: Verify run_tui_mode passes resolved ascii_mode to run_tui."""
@@ -472,7 +472,7 @@ class TestCLIASCIIFallbackRouting(unittest.TestCase):
         _, kwargs = mock_run_tui.call_args
         self.assertTrue(kwargs.get("ascii_mode"))
 
-    @patch("train_tracker.run_tui_mode")
+    @patch("railmon.cli.main.run_tui_mode")
     def test_main_replay_routes_to_tui_mode_and_validates_missing_db(self, mock_run_tui):
         """TC-F42-08b: Verify --replay validates DB file existence and dispatches TelemetrySource.REPLAY."""
         import os

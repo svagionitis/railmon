@@ -1,0 +1,92 @@
+"""Domain enumerations for railmon (Layer 2 pure stdlib)."""
+
+from enum import Enum, auto, unique
+from typing import Tuple
+
+
+class TelemetrySource(Enum):
+    """Source stream for train positions."""
+
+    LIVE = "live"
+    DEMO = "demo"
+    REPLAY = "replay"
+
+
+class RecordingMode(Enum):
+    """SQLite telemetry persistence mode."""
+
+    DISABLED = "disabled"
+    ENABLED = "enabled"
+
+
+class DeadbandFilterMode(Enum):
+    """Deadband filtering mode for stationary coordinate noise suppression."""
+
+    ENABLED = "enabled"
+    DISABLED = "disabled"
+
+
+class OutputVerbosity(Enum):
+    """Console output verbosity level."""
+
+    NORMAL = "normal"
+    QUIET = "quiet"
+
+
+class GlyphMode(Enum):
+    """Terminal character set rendering mode."""
+
+    AUTO = "auto"
+    UTF8 = "utf8"
+    ASCII = "ascii"
+
+
+class SSEEventType(Enum):
+    """Supported multiplexed SSE event channels from /api/train-stream (F-10.1)."""
+
+    TRAIN_POSITIONS_UX = "trainPositionsUx"
+    TRAIN_POSITIONS = "trainPositions"
+    TRAIN_HISTORY = "trainHistory"
+    SCHEDULE_CARDS = "scheduleCards"
+    DELAY_UPDATES = "delayUpdates"
+    ERROR = "error"
+
+
+class ConnectionStatus(Enum):
+    """Network connection state of the telemetry stream."""
+
+    DISCONNECTED = auto()
+    CONNECTING = auto()
+    CONNECTED = auto()
+    RECONNECTING = auto()
+    PAUSED = auto()
+    ERROR = auto()
+
+
+@unique
+class ThemeProfile(Enum):
+    """Available visual color theme profiles."""
+
+    AZURE = "azure"
+    AMBER = "amber"
+    MATRIX = "matrix"
+    SOLARIZED = "solarized"
+    MONOCHROME = "monochrome"
+
+
+_THEME_CYCLE_ORDER: Tuple[ThemeProfile, ...] = (
+    ThemeProfile.AZURE,
+    ThemeProfile.AMBER,
+    ThemeProfile.MATRIX,
+    ThemeProfile.SOLARIZED,
+    ThemeProfile.MONOCHROME,
+)
+
+
+def get_next_theme(current: ThemeProfile) -> ThemeProfile:
+    """Return the next theme profile in the deterministic cycle order."""
+    try:
+        idx = _THEME_CYCLE_ORDER.index(current)
+        return _THEME_CYCLE_ORDER[(idx + 1) % len(_THEME_CYCLE_ORDER)]
+    except ValueError:
+        return ThemeProfile.AZURE

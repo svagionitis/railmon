@@ -223,8 +223,8 @@ class TestPlayerExecution(unittest.TestCase):
         self.assertIn("creationflags", kwargs)
         self.assertEqual(kwargs.get("stdin"), subprocess.DEVNULL)
 
-    @patch("train_tracker.launch_detached_player")
-    @patch("train_tracker.detect_video_player")
+    @patch("railmon.ingestion.cab_launcher.launch_detached_player")
+    @patch("railmon.ingestion.cab_launcher.detect_video_player")
     def test_launch_cab_stream_success_player(
         self,
         mock_detect: MagicMock,
@@ -244,7 +244,7 @@ class TestPlayerExecution(unittest.TestCase):
         mock_launch.assert_called_once()
 
     @patch("webbrowser.open")
-    @patch("train_tracker.detect_video_player")
+    @patch("railmon.ingestion.cab_launcher.detect_video_player")
     def test_launch_cab_stream_browser_fallback(
         self,
         mock_detect: MagicMock,
@@ -304,7 +304,7 @@ class TestPlayerExecution(unittest.TestCase):
             ascii=True,
         )
         err_buf = io.StringIO()
-        with patch("train_tracker.RailwayGovClient.get_cab_stream_url", return_value=bad_info), \
+        with patch("railmon.cli.commands.schedules.RailwayGovClient.get_cab_stream_url", return_value=bad_info), \
              redirect_stderr(err_buf):
             rc = run_cab_stream_mode(args)
         self.assertEqual(rc, 1)

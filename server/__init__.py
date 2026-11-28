@@ -1,54 +1,43 @@
-"""Embedded zero-dependency web map server package for railmon."""
+"""Backwards-compatible shim re-exporting railmon.http.web."""
 
-from typing import List
-
-import train_tracker
-
-from server.assets import (
+from railmon.http.web import (
+    List,
     GeoAssetCache,
     get_geojson_asset,
     get_spa_html,
-)
-from server.daemon import (
     WebMapServer,
     install_signal_handlers,
-)
-from server.handler import (
     WebMapRequestHandler,
-)
-from server.models import (
     ClientConnection,
     ServerConfig,
     ServerHealthMetrics,
     SSEMessage,
     TileProvider,
-)
-from server.sse import (
     MAX_CLIENT_QUEUE_DEPTH,
     MAX_SSE_CLIENTS,
     SSEBroadcaster,
     SSECapacityError,
+    __version__,
+    __author__,
 )
 
-__version__: str = train_tracker.__version__
-__author__: str = train_tracker.__author__
-
-__all__: List[str] = [
-    "__version__",
-    "__author__",
-    "MAX_CLIENT_QUEUE_DEPTH",
-    "MAX_SSE_CLIENTS",
-    "ClientConnection",
+__all__ = [
+    "List",
     "GeoAssetCache",
-    "ServerConfig",
-    "ServerHealthMetrics",
-    "SSEBroadcaster",
-    "SSECapacityError",
-    "SSEMessage",
-    "TileProvider",
-    "WebMapRequestHandler",
-    "WebMapServer",
     "get_geojson_asset",
     "get_spa_html",
+    "WebMapServer",
     "install_signal_handlers",
+    "WebMapRequestHandler",
+    "ClientConnection",
+    "ServerConfig",
+    "ServerHealthMetrics",
+    "SSEMessage",
+    "TileProvider",
+    "MAX_CLIENT_QUEUE_DEPTH",
+    "MAX_SSE_CLIENTS",
+    "SSEBroadcaster",
+    "SSECapacityError",
+    "__version__",
+    "__author__",
 ]
