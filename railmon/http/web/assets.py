@@ -1,5 +1,6 @@
 """Embedded web application assets, templates, and GeoJSON cache for railmon serve."""
 
+from importlib import resources
 import json
 import logging
 import threading
@@ -7,11 +8,9 @@ from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional
 
 from railmon.http.web.models import ServerConfig, TileProvider
+from railmon.topology.loader import DATA_DIR
 
 logger = logging.getLogger("railmon.server.assets")
-
-# Base directory for built-in railway topology GeoJSON assets
-DATA_DIR: Path = Path(__file__).resolve().parent.parent.parent / "topology" / "data"
 
 
 class GeoAssetCache:
@@ -29,20 +28,33 @@ class GeoAssetCache:
             if asset_filename in self._cache:
                 return self._cache[asset_filename]
 
-        target_file = self._data_dir / asset_filename
-        if not target_file.exists():
-            logger.error("Required GIS dataset file missing: %s", target_file)
-            return json.dumps({"type": "FeatureCollection", "features": []})
+        raw_text: Optional[str] = None
+        if self._data_dir == DATA_DIR:
+            try:
+                res = resources.files("railmon.topology.data").joinpath(asset_filename)
+                raw_text = res.read_text(encoding="utf-8")
+            except (FileNotFoundError, ModuleNotFoundError, OSError):
+                raw_text = None
+
+        if raw_text is None:
+            target_file = self._data_dir / asset_filename
+            if not target_file.exists():
+                logger.error("Required GIS dataset file missing: %s", target_file)
+                return json.dumps({"type": "FeatureCollection", "features": []})
+            try:
+                raw_text = target_file.read_text(encoding="utf-8")
+            except OSError as exc:
+                logger.error("Failed to load GIS dataset %s: %s", asset_filename, exc)
+                return json.dumps({"type": "FeatureCollection", "features": []})
 
         try:
-            raw_text = target_file.read_text(encoding="utf-8")
             # Validate JSON parseability
             json.loads(raw_text)
             with self._lock:
                 self._cache[asset_filename] = raw_text
             return raw_text
-        except Exception as exc:
-            logger.error("Failed to load GIS dataset %s: %s", asset_filename, exc)
+        except (ValueError, TypeError) as exc:
+            logger.error("Failed to parse GIS dataset %s: %s", asset_filename, exc)
             return json.dumps({"type": "FeatureCollection", "features": []})
 
     def get_asset_json_string(self, asset_filename: str) -> str:

@@ -202,8 +202,8 @@ class TestServerAssets(unittest.TestCase):
                 if node.module:
                     imported_modules.add(node.module.split(".")[0])
 
-        allowed_stdlib = {"json", "logging", "pathlib", "threading", "typing"}
-        allowed_internal = {"server"}
+        allowed_stdlib = {"importlib", "json", "logging", "pathlib", "threading", "typing"}
+        allowed_internal = {"railmon", "server"}
         allowed = allowed_stdlib | allowed_internal
 
         for mod in imported_modules:

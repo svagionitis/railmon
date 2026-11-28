@@ -89,7 +89,6 @@ packages = [
     "railmon.cli.formatters",
     "storage",
     "tui",
-    "tui.data",
     "server",
     "exporter",
     "gtfs_rt",
@@ -97,7 +96,6 @@ packages = [
 
 [tool.setuptools.package-data]
 "railmon.topology.data" = ["*.json"]
-"tui.data" = ["*.json"]
 
 # Tool configurations
 [tool.pytest.ini_options]

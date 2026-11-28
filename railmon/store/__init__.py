@@ -30,7 +30,14 @@ from railmon.store.telemetry_store import (
     TrainTimetableDTO,
 )
 
+from railmon.topology.corridors import (
+    _ghost_matches_corridor,
+    _train_matches_corridor,
+)
+
 __all__ = [
+    "_ghost_matches_corridor",
+    "_train_matches_corridor",
     "CallableTelemetryListener",
     "ConflictAlert",
     "ConflictSeverity",

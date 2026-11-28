@@ -842,7 +842,7 @@ class TestConflictWatchdogGeo(unittest.TestCase):
             project_point_to_corridor_chainage,
         )
 
-        data_dir = Path(__file__).resolve().parent.parent / "tui" / "data"
+        from railmon.topology.loader import DATA_DIR as data_dir
         tracks = json.loads((data_dir / "tracks.json").read_text(encoding="utf-8"))
         speed_limits = json.loads((data_dir / "speed_limits.json").read_text(encoding="utf-8"))
         infra = json.loads((data_dir / "infrastructure.json").read_text(encoding="utf-8"))

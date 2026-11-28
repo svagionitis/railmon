@@ -51,6 +51,8 @@ jobs:
         run: python scripts/check_architecture.py --strict
       - name: MISRA/AUTOSAR/JPL Static Safety AST Gate
         run: python .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict
+      - name: Post-Refactor Duplication & Dead-Code AST Gate
+        run: python .agents/skills/refactor-and-dedup-auditor/scripts/refactor_dedup_audit.py --strict
       - name: Ruff Lint Check
         run: ruff check railmon scripts tests
       - name: Bandit Security Scan
@@ -84,10 +86,11 @@ jobs:
             VENV_PY="/tmp/railmon-smoke-venv/bin/python"
           fi
           "$VENV_PY" -m pip install --no-deps dist/railmon-*.whl
+          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names"
           cd /tmp
           "$VENV_PY" -m railmon --version
           "$VENV_PY" -m railmon --help >/dev/null
-          "$VENV_PY" -c "import sys; sys.modules['curses']=None; sys.modules['_curses']=None; import railmon.domain, railmon.topology, railmon.safety, railmon.store, railmon.storage, railmon.ingestion, railmon.alerts, railmon.http.base, railmon.http.web, railmon.http.metrics, railmon.http.gtfs_rt; assert len(railmon.topology.load_stations()) > 0; print('Headless wheel smoke OK')"
+          "$VENV_PY" -c "import sys; sys.modules['curses']=None; sys.modules['_curses']=None; import railmon.domain, railmon.topology, railmon.safety, railmon.store, railmon.storage, railmon.ingestion, railmon.alerts, railmon.http.base, railmon.http.web, railmon.http.metrics, railmon.http.gtfs_rt; from railmon.http.web.assets import GeoAssetCache; assert len(railmon.topology.load_stations()) > 0; assert len(railmon.topology.load_tracks()) > 0; assert len(railmon.topology.load_infrastructure()) > 0; assert len(railmon.safety.load_speed_limits()) > 0; assert len(railmon.safety.load_slow_orders()) > 0; assert 'FeatureCollection' in GeoAssetCache().get_tracks_geojson(); print('Headless wheel smoke OK')"
 
   protocol-golden-gates:
     name: External Protocol Golden Gates (protoc GTFS-RT & promtool OpenMetrics)

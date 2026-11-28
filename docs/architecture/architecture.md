@@ -417,7 +417,7 @@ The presentation layer provides a live, interactive, real-time terminal map dash
 - [`tui/state.py`](../../tui/state.py): Mutex-synchronized repository ([`TrainStateStore`](../../tui/state.py)) holding train records, breadcrumbs, and filter state.
 - [`tui/stream_worker.py`](../../tui/stream_worker.py): Ingestion daemon ([`StreamWorker`](../../tui/stream_worker.py)) decoupling network I/O from UI refresh loops.
 - [`tui/mock_engine.py`](../../tui/mock_engine.py): Offline physics simulation engine ([`MockTelemetryEngine`](../../tui/mock_engine.py)) generating synthetic train movements across Greek rail corridors.
-- `tui/data/`: Static geographic datasets containing verified station coordinates ([`stations.json`](../../tui/data/stations.json)) and track polylines ([`tracks.json`](../../tui/data/tracks.json)).
+- `railmon/topology/data/`: Single canonical packaged GIS datasets containing verified station coordinates ([`stations.json`](../../railmon/topology/data/stations.json)), track polylines ([`tracks.json`](../../railmon/topology/data/tracks.json)), infrastructure features ([`infrastructure.json`](../../railmon/topology/data/infrastructure.json)), and speed limits ([`speed_limits.json`](../../railmon/topology/data/speed_limits.json)).
 
 ### 6.3 Geospatial Projection & Braille Sub-Pixel Canvas
 

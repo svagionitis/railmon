@@ -111,9 +111,9 @@ class TestPackagingAndVersioning(unittest.TestCase):
         # Verify entry points
         self.assertIn('railmon = "railmon.cli.main:main"', content)
 
-        # Verify package data
+        # Verify package data (single canonical source in railmon.topology.data only)
         self.assertIn('"railmon.topology.data" = ["*.json"]', content)
-        self.assertIn('"tui.data" = ["*.json"]', content)
+        self.assertNotIn('"tui.data"', content)
 
     def test_runtime_dependencies_purity(self):
         """TC-PKG-05: Runtime dependencies enforce zero PyPI dependencies on Linux/macOS."""
@@ -136,7 +136,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
             )
 
     def test_package_data_files_exist(self):
-        """TC-PKG-06: All GIS package data files referenced in packaging exist on filesystem."""
+        """TC-PKG-06: All GIS package data files exist exclusively in railmon/topology/data/."""
         expected_files = (
             "stations.json",
             "tracks.json",
@@ -144,8 +144,12 @@ class TestPackagingAndVersioning(unittest.TestCase):
             "speed_limits.json",
         )
         for filename in expected_files:
-            asset_file = REPO_ROOT / "tui" / "data" / filename
-            self.assertTrue(asset_file.exists(), f"tui/data/{filename} missing")
+            asset_file = REPO_ROOT / "railmon" / "topology" / "data" / filename
+            self.assertTrue(asset_file.exists(), f"railmon/topology/data/{filename} missing")
+        self.assertFalse(
+            (REPO_ROOT / "tui" / "data").exists(),
+            "Legacy duplicate tui/data/ directory must not exist",
+        )
 
     def test_server_package_configured_and_importable(self):
         """TC-PKG-07: server package is registered in pyproject.toml and importable."""
@@ -466,10 +470,6 @@ class TestPackagingAndVersioning(unittest.TestCase):
             "railmon/topology/data/tracks.json",
             "railmon/topology/data/infrastructure.json",
             "railmon/topology/data/speed_limits.json",
-            "tui/data/stations.json",
-            "tui/data/tracks.json",
-            "tui/data/infrastructure.json",
-            "tui/data/speed_limits.json",
         }
 
         with tempfile.TemporaryDirectory() as tmp_root:
@@ -521,6 +521,12 @@ class TestPackagingAndVersioning(unittest.TestCase):
             missing = sorted(expected_wheel_entries - archive_names)
             self.assertEqual(missing, [], f"Missing files in built wheel: {missing}")
             self.assertNotIn("watchdog.py", archive_names)
+            legacy_data_entries = sorted(n for n in archive_names if n.startswith("tui/data/"))
+            self.assertEqual(
+                legacy_data_entries,
+                [],
+                f"Duplicate legacy tui/data/ entries found in built wheel: {legacy_data_entries}",
+            )
 
     def test_headless_imports_succeed_without_curses(self):
         """TC-PKG-16: All headless modules and lazy tui headless exports import cleanly without curses."""
@@ -599,7 +605,7 @@ class TestPackagingAndVersioning(unittest.TestCase):
 
         import tui
 
-        self.assertEqual(len(tui.__all__), 80)
+        self.assertEqual(len(tui.__all__), 83)
         self.assertIn("compute_tunnel_grace_sec", tui.__all__)
         dir_names = set(dir(tui))
         for symbol in tui.__all__:

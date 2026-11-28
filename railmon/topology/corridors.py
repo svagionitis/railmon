@@ -8,8 +8,12 @@ import threading
 from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 import unicodedata
 
+from railmon.domain.models import GhostTrain, TrainPosition
 from railmon.topology.geometry import (
     GeoPoint,
+    NORTHERN_GREECE_PRESET,
+    PATHE_PRESET,
+    PROASTIAKOS_PRESET,
     haversine_distance_km,
     project_point_to_segment,
 )
@@ -485,5 +489,151 @@ def resolve_train_corridor(
     if norm_cid:
         return norm_cid
     return "unassigned"
+
+
+# Known Hellenic Railways corridor keywords and aliases for corridor filtering
+_PROAST_CORRIDORS: Tuple[str, ...] = (
+    "PROASTIAKOS",
+    "PROASTIAKOS_ATH",
+    "PIRAIR",
+    "KIATO",
+    "AERODROMIO",
+    "AIRPORT",
+    "CHALKIDA",
+)
+_PATHE_CORRIDORS: Tuple[str, ...] = ("PATHE", "E85", "MAINLINE")
+_NORTHERN_CORRIDORS: Tuple[str, ...] = (
+    "NORTHERN",
+    "MACEDONIA",
+    "THRACE",
+    "STRYMONAS",
+    "ALEX",
+    "IDOMENI",
+)
+_THESSALY_CORRIDORS: Tuple[str, ...] = ("THESSALY", "VOLOS", "KALAMBAKA")
+_PROAST_STATIONS: Tuple[str, ...] = (
+    "ΑΕΡΟΔΡΟΜΙΟ",
+    "ΚΙΑΤΟ",
+    "ΧΑΛΚΙΔΑ",
+    "ΛΙΟΣΙΑ",
+    "ΝΕΡΑΤΖΙΩΤΙΣΣΑ",
+)
+_NORTHERN_STATIONS: Tuple[str, ...] = (
+    "ΣΕΡΡΕΣ",
+    "ΔΡΑΜΑ",
+    "ΞΑΝΘΗ",
+    "ΚΟΜΟΤΗΝΗ",
+    "ΑΛΕΞΑΝΔΡΟΥΠΟΛΗ",
+    "ΦΛΩΡΙΝΑ",
+    "ΕΔΕΣΣΑ",
+)
+_THESSALY_STATIONS: Tuple[str, ...] = ("ΒΟΛΟΣ", "ΚΑΛΑΜΠΑΚΑ", "ΚΑΡΔΙΤΣΑ", "ΤΡΙΚΑΛΑ")
+
+
+def _matches_explicit_corridor_tag(corridor: str, target: str) -> bool:
+    """Match when telemetry record includes an explicit corridor string."""
+    if target in corridor:
+        return True
+    if any(c in corridor for c in _PROAST_CORRIDORS):
+        return target in ("PROASTIAKOS", "PROASTIAKOS_ATH", "SUBURBAN")
+    if any(c in corridor for c in _PATHE_CORRIDORS):
+        return target in ("PATHE", "PATHE_MAINLINE", "MAINLINE")
+    if any(c in corridor for c in _NORTHERN_CORRIDORS):
+        return target in ("NORTHERN", "NORTHERN_GREECE", "NORTH")
+    if any(c in corridor for c in _THESSALY_CORRIDORS):
+        return target in ("THESSALY",)
+    return False
+
+
+def _has_station_keyword(
+    origin: str,
+    destination: str,
+    next_station: str,
+    keywords: Tuple[str, ...],
+) -> bool:
+    """Return True if any station keyword appears in origin, destination, or next_station."""
+    return any(
+        st in origin or st in destination or st in next_station
+        for st in keywords
+    )
+
+
+def _train_matches_corridor(p: TrainPosition, target: str) -> bool:
+    """Check if train position belongs to target corridor filter."""
+    target = target.strip().upper()
+    corridor = (p.corridor or "").strip().upper()
+
+    if corridor:
+        return _matches_explicit_corridor_tag(corridor, target)
+
+    service_type = (p.service_type or "").strip().upper()
+    train_type = (p.train_type or "").strip().upper()
+    origin = (p.origin or "").strip().upper()
+    destination = (p.destination or "").strip().upper()
+    next_station = (p.next_station or "").strip().upper()
+
+    has_coords = abs(p.lat) > 1e-9 or abs(p.lng) > 1e-9
+    pt = GeoPoint(lat=p.lat, lng=p.lng) if has_coords else None
+
+    combined_type = f"{service_type} {train_type}"
+    is_suburban = (
+        "SUBURBAN" in combined_type
+        or "PROAST" in combined_type
+        or _has_station_keyword(origin, destination, next_station, _PROAST_STATIONS)
+    )
+    is_intercity = "INTERCITY" in combined_type or "IC" in service_type or "IC" in train_type
+
+    if target in ("PROASTIAKOS", "PROASTIAKOS_ATH", "SUBURBAN"):
+        return is_suburban or (
+            not is_intercity and pt is not None and PROASTIAKOS_PRESET.contains(pt)
+        )
+
+    if target in ("PATHE", "PATHE_MAINLINE", "MAINLINE"):
+        return is_intercity or (
+            not is_suburban and pt is not None and PATHE_PRESET.contains(pt)
+        )
+
+    if target in ("NORTHERN", "NORTHERN_GREECE", "NORTH") and not is_suburban:
+        return _has_station_keyword(origin, destination, next_station, _NORTHERN_STATIONS) or (
+            pt is not None and NORTHERN_GREECE_PRESET.contains(pt)
+        )
+
+    if target in ("THESSALY",) and not is_suburban:
+        return _has_station_keyword(origin, destination, next_station, _THESSALY_STATIONS)
+
+    return False
+
+
+def _ghost_matches_corridor(ghost: GhostTrain, target: str) -> bool:
+    """Check if a coordinate-less ghost run matches a corridor filter."""
+    norm_target = target.strip().upper()
+    corridor = (ghost.corridor or "").strip().upper()
+    if corridor:
+        return _matches_explicit_corridor_tag(corridor, norm_target)
+
+    service_type = (ghost.service_type or "").strip().upper()
+    category = (ghost.category or "").strip().upper()
+    origin = (ghost.origin or "").strip().upper()
+    destination = (ghost.destination or "").strip().upper()
+
+    combined_type = f"{service_type} {category}"
+    is_suburban = (
+        "SUBURBAN" in combined_type
+        or "PROAST" in combined_type
+        or "ΠΡΟΑΣΤ" in combined_type
+        or _has_station_keyword(origin, destination, "", _PROAST_STATIONS)
+    )
+    is_intercity = "INTERCITY" in combined_type or "IC" in service_type
+
+    if norm_target in ("PROASTIAKOS", "PROASTIAKOS_ATH", "SUBURBAN"):
+        return is_suburban
+    if norm_target in ("PATHE", "PATHE_MAINLINE", "MAINLINE"):
+        return is_intercity
+    if norm_target in ("NORTHERN", "NORTHERN_GREECE", "NORTH") and not is_suburban:
+        return _has_station_keyword(origin, destination, "", _NORTHERN_STATIONS)
+    if norm_target in ("THESSALY",) and not is_suburban:
+        return _has_station_keyword(origin, destination, "", _THESSALY_STATIONS)
+    return False
+
 
 

@@ -3,7 +3,7 @@
 > **Date:** 2026-11-28  
 > **Baseline Commits Reviewed:** `1169419` (Phase 3 Architectural Decomposition & CI Gates / `P2-6`) and `53fea86` (C4 Architecture Models)  
 > **Prior Baseline:** [`codebase-architecture-review.md`](./codebase-architecture-review.md) (pre-Phase 3)  
-> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Finding `H-1` — RESOLVED via [`P1-15`](../plans/fixes/p1/p1-15-h1-split-brain-types-and-deduplication-plan.md)** (`0 DEDUP-01` findings). **Finding `H-2` — PLANNED via [`P1-16`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md)**. Remaining open findings: **`H-2`–`H-3`, `M-1`–`M-3`, `L-1`–`L-2`**.  
+> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Finding `H-1` — RESOLVED via [`P1-15`](../plans/fixes/p1/p1-15-h1-split-brain-types-and-deduplication-plan.md)** (`0 DEDUP-01` findings). **Finding `H-2` — RESOLVED via [`P1-16`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md)** (`0 DEDUP-02` findings). **Finding `H-3` — RESOLVED via [`P1-17`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md)** (`0 DEDUP-03` findings; `refactor_dedup_audit.py --strict` passes with `0` total findings). Remaining open findings: **`M-1`–`M-3`, `L-1`–`L-2`**.  
 > **Scope:** Full refactored `railmon/` 4-layer package hierarchy, legacy compatibility shims, packaging (`pyproject.toml`), CI workflow (`.github/workflows/ci.yml`), AST governance tooling (`scripts/check_architecture.py`, `safety_ast_audit.py`), and `.agents/rules/` + `.agents/skills/` engineering standards.
 
 ---
@@ -108,20 +108,20 @@ Worse, [`railmon/tui/renderer.py`](../../railmon/tui/renderer.py#L40-L48) import
 
 ---
 
-#### H-2: `TUIViewState` Extraction Is an Unwired Dead Stub — **[PLANNED in [`P1-16`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md)]**
+#### H-2: `TUIViewState` Extraction Is an Unwired Dead Stub — **[RESOLVED in [`P1-16`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md)]**
 - [`railmon/tui/view_state.py`](../../railmon/tui/view_state.py) (22 LOC) is exported via [`railmon/tui/__init__.py`](../../railmon/tui/__init__.py) but is **never instantiated or referenced anywhere in `railmon/` or `tests/`** (`1 DEDUP-02` finding).
 - Meanwhile, [`railmon/store/telemetry_store.py`](../../railmon/store/telemetry_store.py) (2,235 LOC) still defines all 8 TUI-only view enums (`InputMode`, `RosterSortMode`, `BreadcrumbMode`, `InspectorMode`, `StationLabelMode`, `TrackColorMode`, `InfrastructureLayerMode`, `GhostVisibilityMode`) and still stores interactive TUI view state inside `TrainStateStore`.
 - While separating `_telemetry_version` fixed GTFS-RT/WebMap ETag invalidation (`TC-STR-02`), the actual structural decoupling between headless `TelemetryStore` and interactive `TUIViewState` remains incomplete.
 
-**Recommendation:** Move TUI-only enums and interactive UI state ownership into `railmon/tui/view_state.py`, compose `TUIViewState` inside `TUIApp` (with a thin headless-safe `TrainStateStore` facade in `railmon/tui/view_state.py`), and keep `railmon/store/telemetry_store.py` strictly headless telemetry state (`TelemetryStore` + `TelemetrySnapshot`). See full implementation plan: [`p1-16-h2-tui-view-state-extraction-and-wiring-plan.md`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md).
+**Resolution (`6edebf3` / `P1-16`):** Moved all 8 TUI-only view enums, interactive UI state ownership, `StateSnapshot`, and the thin `TrainStateStore` compatibility facade into headless-safe Layer 4 [`railmon/tui/view_state.py`](../../railmon/tui/view_state.py), wired `TUIViewState` into `TUIApp` and `TUIRenderer`, and slimmed [`railmon/store/telemetry_store.py`](../../railmon/store/telemetry_store.py) to strictly headless `TelemetryStore` + `TelemetrySnapshot` (`0 DEDUP-02`). See [`p1-16-h2-tui-view-state-extraction-and-wiring-plan.md`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md).
 
 ---
 
-#### H-3: Dual Packaged GIS JSON Assets (`railmon/topology/data/` and `tui/data/`)
-- [`pyproject.toml`](../../pyproject.toml#L98-L100) packages both `railmon.topology.data/*.json` and `tui.data/*.json` into the distributed wheel.
-- Maintaining two physical copies of `stations.json`, `tracks.json`, `infrastructure.json`, and `speed_limits.json` creates a silent data-drift hazard whenever track coordinates or speed limits are calibrated.
+#### H-3: Dual Packaged GIS JSON Assets (`railmon/topology/data/` and `tui/data/`) — **[RESOLVED in [`P1-17`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md)]**
+- [`pyproject.toml`](../../pyproject.toml#L98-L100) previously packaged both `railmon.topology.data/*.json` and `tui.data/*.json` into the distributed wheel (`4 DEDUP-03` findings, `47,511` bytes duplicated).
+- Maintaining two physical copies of `stations.json`, `tracks.json`, `infrastructure.json`, and `speed_limits.json` created a silent data-drift hazard whenever track coordinates or speed limits were calibrated.
 
-**Recommendation:** Remove duplicate JSON files under `tui/data/` from the wheel and have legacy shims delegate to `railmon.topology.loader` (`importlib.resources.files("railmon.topology.data")`).
+**Resolution (`P1-17`):** Removed `tui/data/` and `"tui.data"` packaging entries from `pyproject.toml`, unified `GeoAssetCache` in [`railmon/http/web/assets.py`](../../railmon/http/web/assets.py) on canonical `railmon.topology.loader.DATA_DIR` + `importlib.resources.files("railmon.topology.data")`, updated packaging/geometry tests (`TC-PKG-04`, `TC-PKG-06`, `TC-PKG-15b`, `TC-WDG-19`), and promoted `refactor_dedup_audit.py --strict` (`0` findings) to [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). See [`p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md).
 
 ---
 
@@ -226,8 +226,8 @@ Compared to mature Python codebases (CPython, Pydantic, FastAPI, Django, SQLAlch
 ## 4. Recommended Remediation Sequence
 
 1. **Sync & Expand `.agents/` Governance (Section 3) — `[COMPLETED in P2-7]`:** Updated all stale `.agents/rules/` (`7`) and `.agents/skills/` (`11`) paths to `railmon/` and `bin/railmon`, added the `6` missing Python rules and `5` missing Python skills, and deployed [`refactor_dedup_audit.py`](../../.agents/skills/refactor-and-dedup-auditor/scripts/refactor_dedup_audit.py) (currently reporting `25` baseline findings).
-2. **Deduplicate & Re-Wire (`H-1`, `H-2`, `H-3`) — `[IN PROGRESS]`:**
+2. **Deduplicate & Re-Wire (`H-1`, `H-2`, `H-3`) — `[COMPLETED]`:**
    - `H-1` **`[COMPLETED in P1-15]`:** Eliminated duplicate GIS/safety definitions in `mock_engine.py`, `PAIR_*` shadows/`ZoneInfo` fallback in `renderer.py`, and cross-module duplicates (`0 DEDUP-01`).
-   - `H-2` **`[PLANNED in P1-16]`:** Wire `TUIViewState` into `TUIApp` and strip the 8 TUI enums and interactive UI state from Layer 3 `railmon/store/telemetry_store.py` (`0 DEDUP-02`). See [`p1-16-h2-tui-view-state-extraction-and-wiring-plan.md`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md).
-   - `H-3` **`[NEXT]`:** Remove duplicate `tui/data/*.json` from wheel packaging (bringing `refactor_dedup_audit.py --strict` to `0` findings).
+   - `H-2` **`[COMPLETED in P1-16]`:** Wired `TUIViewState` into `TUIApp` and `TUIRenderer` and stripped the 8 TUI enums and interactive UI state from Layer 3 `railmon/store/telemetry_store.py` (`0 DEDUP-02`). See [`p1-16-h2-tui-view-state-extraction-and-wiring-plan.md`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md).
+   - `H-3` **`[COMPLETED in P1-17]`:** Removed duplicate `tui/data/*.json` and `tui.data` wheel packaging, unified `GeoAssetCache` on `railmon.topology.data`, and promoted `refactor_dedup_audit.py --strict` (`0` findings) to CI. See [`p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md).
 3. **Harden Bus, Repository & AST Gates (`M-1`, `M-2`, `M-3`) — `[NEXT]`:** Add `sqlite3.Error` isolation in `listeners.py`; clean up `repository.py` imports/docstrings and type its delegates/mixins; extend `check_architecture.py` to relative imports and intra-package cycles; expand `mypy --strict` and add `black --check`, coverage floors, and `promtool` SHA-256 verification to `ci.yml`.
