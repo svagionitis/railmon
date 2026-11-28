@@ -21,7 +21,7 @@ from railmon.http.base import (
     BoundedHTTPServer,
     HttpLimitsConfig,
 )
-from railmon.store import TrainStateStore
+from railmon.store import TelemetryStore
 
 logger = logging.getLogger("railmon.gtfs_rt.server")
 
@@ -321,7 +321,7 @@ class GtfsRtServer(BoundedHTTPServer):
     def __init__(
         self,
         server_address: Tuple[str, int],
-        store: TrainStateStore,
+        store: TelemetryStore,
         mapper: Optional[GtfsRtMapper] = None,
         config: Optional[GtfsRtConfig] = None,
     ) -> None:

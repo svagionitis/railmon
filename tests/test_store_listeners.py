@@ -5,6 +5,7 @@ from typing import List, Sequence
 
 from railmon.domain.models import TrainPosition
 from railmon.store import TelemetryStore
+from railmon.tui.view_state import TUIViewState, TrainStateStore
 
 
 def _make_pos(train_id: str, train_num: str, lat: float = 38.0, lng: float = 23.7) -> TrainPosition:
@@ -56,25 +57,31 @@ class TestTelemetryStoreListeners(unittest.TestCase):
 
     def test_tc_str_02_ui_navigation_does_not_bump_telemetry_version(self) -> None:
         """TC-STR-02: TUI cursor/sort/theme mutations do not increment telemetry_version."""
-        store = TelemetryStore()
-        store.update_positions([_make_pos("t1", "IC52"), _make_pos("t2", "IC54")], virtual_now=1000.0)
-        snap_before = store.get_snapshot(now=1000.0)
+        telemetry = TelemetryStore()
+        view_state = TUIViewState()
+        facade = TrainStateStore(telemetry_store=telemetry, view_state=view_state)
+        telemetry.update_positions(
+            [_make_pos("t1", "IC52"), _make_pos("t2", "IC54")],
+            virtual_now=1000.0,
+        )
+        snap_before = facade.get_snapshot(now=1000.0)
         tv_before = snap_before.telemetry_version
         self.assertGreater(tv_before, 0)
 
-        store.select_next()
-        store.cycle_sort_mode()
-        store.cycle_theme_profile()
-        store.cycle_breadcrumb_mode()
+        facade.select_next()
+        facade.cycle_sort_mode()
+        facade.cycle_theme_profile()
+        facade.cycle_breadcrumb_mode()
 
-        snap_after = store.get_snapshot(now=1000.0)
+        snap_after = facade.get_snapshot(now=1000.0)
         self.assertEqual(snap_after.telemetry_version, tv_before)
-        self.assertEqual(store.telemetry_version, tv_before)
+        self.assertEqual(telemetry.telemetry_version, tv_before)
+        self.assertGreater(view_state.view_version, 0)
         self.assertGreater(snap_after.version, snap_before.version)
 
         # Real telemetry update MUST bump telemetry_version
-        store.update_positions([_make_pos("t1", "IC52", lat=38.05)], virtual_now=1005.0)
-        self.assertGreater(store.telemetry_version, tv_before)
+        telemetry.update_positions([_make_pos("t1", "IC52", lat=38.05)], virtual_now=1005.0)
+        self.assertGreater(telemetry.telemetry_version, tv_before)
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@ from railmon.topology.geometry import GeoPoint
 from railmon.topology import StationNode, haversine_distance, load_stations
 from railmon.store import (
     GhostTrainRecord,
-    StateSnapshot,
+    TelemetrySnapshot,
     TrainRecord,
     _ghost_matches_corridor,
     _train_matches_corridor,
@@ -923,7 +923,7 @@ class GtfsRtMapper:
 
     def build_feed(
         self,
-        snapshot: StateSnapshot,
+        snapshot: TelemetrySnapshot,
         feed_kind: FeedKind = FeedKind.COMBINED,
         now: Optional[float] = None,
     ) -> FeedMessage:
@@ -1020,7 +1020,7 @@ class FeedCache:
 
     def get_or_build(
         self,
-        snapshot: StateSnapshot,
+        snapshot: TelemetrySnapshot,
         feed_kind: FeedKind,
         now: Optional[float] = None,
     ) -> CachedFeed:

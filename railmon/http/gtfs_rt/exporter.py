@@ -12,7 +12,7 @@ from railmon.http.gtfs_rt.models import FeedKind, FeedMessage, OutputFormat
 from railmon.storage.db import Database
 from railmon.storage.repository import HistoricalRepository, validate_export_path
 from railmon.domain import TrainPosition
-from railmon.store import StateSnapshot
+from railmon.store import TelemetrySnapshot
 
 logger = logging.getLogger("railmon.gtfs_rt.exporter")
 
@@ -96,7 +96,7 @@ def export_feed_dir(
     mapper: GtfsRtMapper,
     out_dir: str,
     fmt: OutputFormat = OutputFormat.PROTOBUF,
-    snapshot: Optional[StateSnapshot] = None,
+    snapshot: Optional[TelemetrySnapshot] = None,
     positions: Optional[Sequence[TrainPosition]] = None,
     schedules: Optional[Dict[str, Dict[str, Any]]] = None,
     now: Optional[float] = None,

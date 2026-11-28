@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from railmon.http.gtfs_rt import FeedKind, FeedMessage, GtfsRtConfig, GtfsRtMapper, export_feed_dir
-from railmon.store import TrainStateStore
+from railmon.store import TelemetryStore
 from railmon.tui.mock_engine import MockTelemetryEngine
 
 try:
@@ -30,7 +30,7 @@ class TestGtfsRtProtocGolden(unittest.TestCase):
             _gtfs_pb2,
             "RAILMON_REQUIRE_PROTOC_GOLDEN=1 requires gtfs-realtime-bindings to be installed",
         )
-        store = TrainStateStore()
+        store = TelemetryStore()
         engine = MockTelemetryEngine()
         store.update_positions(engine.step(5.0))
         snap = store.get_snapshot()

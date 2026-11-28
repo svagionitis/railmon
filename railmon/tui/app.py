@@ -68,8 +68,11 @@ from railmon.tui.renderer import (
     normalize_station_key,
 )
 from railmon.store import (
-    BreadcrumbMode,
     ConnectionStatus,
+    TelemetryStore,
+)
+from railmon.tui.view_state import (
+    BreadcrumbMode,
     GhostVisibilityMode,
     InfrastructureLayerMode,
     InputMode,
@@ -77,6 +80,7 @@ from railmon.store import (
     RosterSortMode,
     StateSnapshot,
     StationLabelMode,
+    TUIViewState,
     TrackColorMode,
     TrainStateStore,
 )
@@ -180,7 +184,7 @@ class TUIApp:
     def __init__(
         self,
         stdscr: Any,
-        store: TrainStateStore,
+        store: Union[TelemetryStore, TrainStateStore],
         worker: Union[StreamWorker, ReplayWorker],
         stations: Optional[Sequence[StationNode]] = None,
         tracks: Optional[Sequence[TrackPolyline]] = None,
@@ -190,12 +194,13 @@ class TUIApp:
         export_dir: Optional[str] = None,
         infrastructure: Optional[Sequence[InfrastructureFeature]] = None,
         initial_theme: Optional[ThemeProfile] = None,
+        view_state: Optional[TUIViewState] = None,
     ) -> None:
         """Initialize the TUI application controller.
 
         Args:
             stdscr: Root curses window provided by curses.wrapper.
-            store: Active thread-safe TrainStateStore repository.
+            store: Active headless TelemetryStore or TrainStateStore facade.
             worker: Running StreamWorker ingestion thread.
             stations: List or sequence of StationNode entities.
             tracks: List or sequence of TrackPolyline entities.
@@ -204,9 +209,34 @@ class TUIApp:
             ascii_mode: Whether to force standard 7-bit ASCII rendering fallback.
             export_dir: Optional base directory for in-TUI trajectory exports (defaults to '.').
             infrastructure: List or sequence of InfrastructureFeature entities.
+            initial_theme: Optional initial terminal color ThemeProfile.
+            view_state: Optional external TUIViewState instance.
         """
         self.stdscr = stdscr
-        self.store = store
+        if isinstance(store, TrainStateStore):
+            self.telemetry_store: TelemetryStore = store.telemetry_store
+            self.view_state: TUIViewState = (
+                view_state if view_state is not None else store.view_state
+            )
+            self.store: TrainStateStore = (
+                TrainStateStore(
+                    telemetry_store=self.telemetry_store,
+                    view_state=self.view_state,
+                )
+                if view_state is not None and view_state is not store.view_state
+                else store
+            )
+        else:
+            self.telemetry_store = store
+            self.view_state = (
+                view_state
+                if view_state is not None
+                else TUIViewState(initial_theme=initial_theme)
+            )
+            self.store = TrainStateStore(
+                telemetry_store=self.telemetry_store,
+                view_state=self.view_state,
+            )
         self.worker = worker
         self.target_fps = max(1.0, min(15.0, float(target_fps)))
         self.frame_interval = 1.0 / self.target_fps
@@ -264,7 +294,7 @@ class TUIApp:
         self.stations = stations
         self.tracks = tracks
         self.infrastructure = infrastructure
-        self.store.set_stations(self.stations)
+        self.telemetry_store.set_stations(self.stations)
         self._prev_sensor_alert_count: int = 0
 
         # Initialize renderer and viewport projector
@@ -275,7 +305,7 @@ class TUIApp:
             infrastructure=self.infrastructure,
         )
         if initial_theme is not None:
-            self.store.set_theme_profile(initial_theme)
+            self.view_state.set_theme_profile(initial_theme)
             self.renderer.active_theme = initial_theme
 
         # Base viewport covers Greece corridor
@@ -1912,7 +1942,7 @@ class TUIApp:
 
 
 def run_tui(
-    store: TrainStateStore,
+    store: Union[TelemetryStore, TrainStateStore],
     worker: Union[StreamWorker, ReplayWorker],
     stations: Optional[Sequence[StationNode]] = None,
     tracks: Optional[Sequence[TrackPolyline]] = None,
@@ -1921,11 +1951,12 @@ def run_tui(
     ascii_mode: bool = False,
     infrastructure: Optional[Sequence[InfrastructureFeature]] = None,
     initial_theme: Optional[ThemeProfile] = None,
+    view_state: Optional[TUIViewState] = None,
 ) -> None:
     """Safely start the Curses TUI application with automatic terminal restoration.
 
     Args:
-        store: Initialized TrainStateStore.
+        store: Initialized TelemetryStore or TrainStateStore.
         worker: Initialized StreamWorker daemon thread.
         stations: Optional list of StationNode objects.
         tracks: Optional list of TrackPolyline objects.
@@ -1933,6 +1964,8 @@ def run_tui(
         stop_event: Optional external shutdown event triggered by OS signals.
         ascii_mode: Whether to force standard 7-bit ASCII rendering fallback.
         infrastructure: Optional list of InfrastructureFeature objects.
+        initial_theme: Optional initial ThemeProfile.
+        view_state: Optional TUIViewState instance.
 
     Raises:
         curses.error: If standard output is not an interactive TTY or curses initialization fails.
@@ -1952,6 +1985,7 @@ def run_tui(
             ascii_mode=ascii_mode,
             infrastructure=infrastructure,
             initial_theme=initial_theme,
+            view_state=view_state,
         )
         app.run_loop()
 

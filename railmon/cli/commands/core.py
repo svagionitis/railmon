@@ -213,8 +213,9 @@ def run_tui_mode(
         import curses
         from railmon.tui.app import run_tui
         from railmon.tui.canvas import is_utf8_supported
+        from railmon.tui.view_state import TUIViewState
         from railmon.topology import load_stations, load_tracks
-        from railmon.store import TrainStateStore
+        from railmon.store import TelemetryStore
     except (ImportError, ModuleNotFoundError) as err:
         err_name = getattr(err, "name", None)
         is_curses_missing = err_name in ("curses", "_curses") or "curses" in str(err).lower()
@@ -250,8 +251,8 @@ def run_tui_mode(
         recording, db_path, source, deadband, retention_days, archive_path
     )
 
-    # 1. Initialize thread-safe state store
-    store = TrainStateStore()
+    # 1. Initialize headless Layer 3 telemetry store
+    store = TelemetryStore()
     if recording == RecordingMode.ENABLED:
         store.set_recording_status(True, db_path)
 
@@ -288,6 +289,7 @@ def run_tui_mode(
         logger.info("Non-UTF-8 environment or --ascii specified; enabling 7-bit ASCII fallback matrix.")
 
     # 6. Execute curses event loop with terminal protection and fallback
+    view_state = TUIViewState(initial_theme=initial_theme)
     fallback_needed = False
     curses_error_cls = getattr(curses, "error", Exception)
     with install_signal_handlers() as stop_event:
@@ -301,6 +303,7 @@ def run_tui_mode(
                 stop_event=stop_event,
                 ascii_mode=use_ascii,
                 initial_theme=initial_theme,
+                view_state=view_state,
             )
         except curses_error_cls as exc:
             logger.warning(

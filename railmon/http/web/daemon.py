@@ -14,7 +14,7 @@ from railmon.http.base import BoundedHTTPServer, HttpLimitsConfig
 from railmon.http.web.handler import WebMapRequestHandler
 from railmon.http.web.models import ServerConfig
 from railmon.http.web.sse import SSEBroadcaster
-from railmon.store import TrainStateStore
+from railmon.store import TelemetryStore
 
 logger = logging.getLogger("railmon.server.daemon")
 
@@ -25,7 +25,7 @@ class WebMapServer(BoundedHTTPServer):
     def __init__(
         self,
         server_address: Tuple[str, int],
-        store: TrainStateStore,
+        store: TelemetryStore,
         broadcaster: SSEBroadcaster,
         config: Optional[ServerConfig] = None,
     ) -> None:

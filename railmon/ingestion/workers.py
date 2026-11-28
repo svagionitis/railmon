@@ -22,7 +22,7 @@ from railmon.ingestion.client import (
     parse_retry_after,
 )
 # MockTelemetryEngine passed via duck-typed Any (keeps Layer 3 free of Layer 4 TUI)
-from railmon.store import ConnectionStatus, REPLAY_SPEED_MULTIPLIERS, TrainStateStore
+from railmon.store import ConnectionStatus, REPLAY_SPEED_MULTIPLIERS, TelemetryStore
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class StreamWorker:
 
     def __init__(
         self,
-        store: TrainStateStore,
+        store: TelemetryStore,
         client: Optional[RailwayGovClient] = None,
         mock_engine: Optional[Any] = None,
         custom_stream: Optional[
@@ -291,7 +291,7 @@ class ReplayWorker:
 
     def __init__(
         self,
-        store: TrainStateStore,
+        store: TelemetryStore,
         db_path: str,
         speed_multiplier: float = 1.0,
         start_time: Optional[str] = None,

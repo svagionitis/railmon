@@ -46,9 +46,12 @@ from railmon.tui.canvas import (
     haversine_distance_km,
 )
 from railmon.store import (
-    BreadcrumbMode,
     ConnectionStatus,
     GhostTrainRecord,
+    TrainRecord,
+)
+from railmon.tui.view_state import (
+    BreadcrumbMode,
     GhostVisibilityMode,
     InfrastructureLayerMode,
     InputMode,
@@ -57,7 +60,6 @@ from railmon.store import (
     StateSnapshot,
     StationLabelMode,
     TrackColorMode,
-    TrainRecord,
 )
 from railmon.tui.theme import (
     PAIR_BORDER,

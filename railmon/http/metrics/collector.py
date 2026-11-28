@@ -10,7 +10,7 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from railmon.http.metrics.models import MetricFamily, MetricType
-from railmon.store import ConnectionStatus, SensorHealthState, TrainStateStore
+from railmon.store import ConnectionStatus, SensorHealthState, TelemetryStore
 
 logger = logging.getLogger("railmon.exporter.collector")
 
@@ -180,7 +180,7 @@ class MetricRegistry:
 class TrainTelemetryCollector(BaseCollector):
     """Collects real-time active train telemetry, speeds, delays, and punctuality."""
 
-    def __init__(self, store: TrainStateStore) -> None:
+    def __init__(self, store: TelemetryStore) -> None:
         self.store = store
 
     def collect(self) -> List[MetricFamily]:
@@ -312,7 +312,7 @@ class WatchdogMetricsCollector(BaseCollector):
 
     _MAX_FALLBACK_CONFLICT_KEYS: int = 4096
 
-    def __init__(self, store: TrainStateStore) -> None:
+    def __init__(self, store: TelemetryStore) -> None:
         self.store = store
         self._lock = threading.Lock()
         self._cumulative_conflicts: Dict[Tuple[str, str, str], int] = {}
@@ -443,7 +443,7 @@ class WatchdogMetricsCollector(BaseCollector):
 class StreamMetricsCollector(BaseCollector):
     """Collects upstream SSE stream connectivity, message count, and latency."""
 
-    def __init__(self, store: TrainStateStore, endpoint: str = "railway.gov.gr") -> None:
+    def __init__(self, store: TelemetryStore, endpoint: str = "railway.gov.gr") -> None:
         self.store = store
         self.endpoint = endpoint
         self._lock = threading.Lock()

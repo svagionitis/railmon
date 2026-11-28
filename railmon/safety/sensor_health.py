@@ -54,7 +54,7 @@ def compute_tunnel_grace_sec(
 ) -> float:
     """Compute the tunnel transit deadband grace period in seconds before DROPPED escalation.
 
-    Shared between sensor-health tunnel evaluation and TrainStateStore state-aware eviction
+    Shared between sensor-health tunnel evaluation and TelemetryStore state-aware eviction
     so slow/freight transits in long bores (e.g. Kallidromo 9,038m) are never prematurely pruned.
     """
     raw_len = getattr(tunnel, "length_m", None)

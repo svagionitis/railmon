@@ -267,7 +267,7 @@ def run_serve_mode(args: argparse.Namespace) -> int:
     from railmon.http.web.daemon import WebMapServer
     from railmon.http.web.models import ServerConfig, TileProvider
     from railmon.http.web.sse import SSEBroadcaster
-    from railmon.store import TrainStateStore
+    from railmon.store import TelemetryStore
 
     # 1. Parameter Validation
     host = str(args.host or "127.0.0.1").strip()
@@ -342,7 +342,7 @@ def run_serve_mode(args: argparse.Namespace) -> int:
     recording_mode = RecordingMode.ENABLED if is_rec else RecordingMode.DISABLED
 
     # 4. Initialize Domain State Store & Event Broadcaster
-    store = TrainStateStore()
+    store = TelemetryStore()
     effective_max_sse = min(max_sse_clients, max_connections)
     broadcaster = SSEBroadcaster(max_clients=effective_max_sse)
 
@@ -496,7 +496,7 @@ def run_metrics_mode(args: argparse.Namespace) -> int:
     from railmon.http.metrics.models import ExporterConfig
     from railmon.http.metrics.server import MetricsServer
     from railmon.tui.mock_engine import MockTelemetryEngine
-    from railmon.store import TrainStateStore
+    from railmon.store import TelemetryStore
     from railmon.ingestion.workers import StreamWorker
 
     host = getattr(args, "host", "127.0.0.1")
@@ -534,7 +534,7 @@ def run_metrics_mode(args: argparse.Namespace) -> int:
     db_path = getattr(args, "db", "railway_history.db") if not no_db else None
 
     # 4. Initialize Domain State Store
-    store = TrainStateStore()
+    store = TelemetryStore()
 
     # 5. Configure & Attach Telemetry Ingestion Worker
     if demo:
@@ -801,7 +801,7 @@ def _export_serve_mode(args: argparse.Namespace, config: Any, mapper: Any) -> in
     import errno
     from railmon.http.gtfs_rt.server import GtfsRtServer
     from railmon.tui.mock_engine import MockTelemetryEngine
-    from railmon.store import TrainStateStore
+    from railmon.store import TelemetryStore
     from railmon.ingestion.workers import StreamWorker
 
     if config.host in ("0.0.0.0", "::"):
@@ -811,7 +811,7 @@ def _export_serve_mode(args: argparse.Namespace, config: Any, mapper: Any) -> in
         )
 
     source = TelemetrySource.DEMO if config.demo_mode else TelemetrySource.LIVE
-    store = TrainStateStore()
+    store = TelemetryStore()
     if config.demo_mode:
         worker = StreamWorker(store=store, mock_engine=MockTelemetryEngine())
     else:
@@ -865,14 +865,14 @@ def _export_watch_mode(
 ) -> int:
     """Continuously write atomic GTFS-RT files on a fixed interval."""
     from railmon.tui.mock_engine import MockTelemetryEngine
-    from railmon.store import TrainStateStore
+    from railmon.store import TelemetryStore
     from railmon.ingestion.workers import StreamWorker
 
     if not getattr(args, "out", None) and not getattr(args, "out_dir", None):
         print("[ERROR] --watch mode requires either --out <file> or --out-dir <dir>.", file=sys.stderr)
         return 2
 
-    store = TrainStateStore()
+    store = TelemetryStore()
     if config.demo_mode:
         worker = StreamWorker(store=store, mock_engine=MockTelemetryEngine())
     else:
