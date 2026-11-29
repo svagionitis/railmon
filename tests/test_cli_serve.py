@@ -155,7 +155,7 @@ class TestCliServe(unittest.TestCase):
             mock_server_cls.return_value = mock_inst
 
             with patch("sys.stderr", stderr_buf), patch("sys.stdout", stdout_buf), patch(
-                "train_tracker.install_signal_handlers"
+                "railmon.cli.commands.daemons.install_signal_handlers"
             ) as mock_sig:
                 mock_sig.return_value.__enter__.return_value = threading.Event()
                 # Set stop event immediately
@@ -324,7 +324,7 @@ class TestCliServe(unittest.TestCase):
         def _run() -> None:
             stdout_buf = io.StringIO()
             with patch("sys.stdout", stdout_buf), patch(
-                "train_tracker.install_signal_handlers"
+                "railmon.cli.commands.daemons.install_signal_handlers"
             ) as mock_sig:
                 mock_sig.return_value.__enter__.return_value = stop_event
                 code = run_serve_mode(args)
@@ -390,7 +390,7 @@ class TestCliServe(unittest.TestCase):
         stderr_buf = io.StringIO()
         stdout_buf = io.StringIO()
         with patch("sys.stderr", stderr_buf), patch("sys.stdout", stdout_buf), patch(
-            "train_tracker.install_signal_handlers"
+            "railmon.cli.commands.daemons.install_signal_handlers"
         ) as mock_sig:
             mock_sig.return_value.__enter__.return_value = stop_event
             run_serve_mode(args)

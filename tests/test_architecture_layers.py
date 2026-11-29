@@ -1,6 +1,7 @@
 """Architectural & CI governance tests enforcing 4-layer acyclicity and M-3 invariants."""
 
 import ast
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -183,27 +184,31 @@ class TestArchitectureLayers(unittest.TestCase):
             ("gtfs_rt", "railmon.http.gtfs_rt"),
         ]
         probe_script = (
-            "import importlib, sys, warnings\n"
+            "import importlib, json, sys, warnings\n"
             "sys.modules['curses'] = None\n"
             "sys.modules['_curses'] = None\n"
-            "name = sys.argv[1]\n"
-            "with warnings.catch_warnings(record=True) as caught:\n"
-            "    warnings.simplefilter('always', DeprecationWarning)\n"
-            "    importlib.import_module(name)\n"
-            "    msgs = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]\n"
-            "    print('\\n'.join(msgs))\n"
+            "out = {}\n"
+            "for name in sys.argv[1:]:\n"
+            "    with warnings.catch_warnings(record=True) as caught:\n"
+            "        warnings.simplefilter('always', DeprecationWarning)\n"
+            "        importlib.import_module(name)\n"
+            "        out[name] = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]\n"
+            "print(json.dumps(out))\n"
         )
+        shim_names = [legacy for legacy, _ in shim_targets]
+        shim_res = subprocess.run(
+            [sys.executable, "-c", probe_script, *shim_names],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(shim_res.returncode, 0, f"Importing legacy shims failed: {shim_res.stderr}")
+        parsed = json.loads(shim_res.stdout)
         for legacy_mod, canonical_mod in shim_targets:
-            res = subprocess.run(
-                [sys.executable, "-c", probe_script, legacy_mod],
-                cwd=str(REPO_ROOT),
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(res.returncode, 0, f"Importing {legacy_mod} failed: {res.stderr}")
-            self.assertIn(canonical_mod, res.stdout, f"{legacy_mod} warning missing '{canonical_mod}'")
-            self.assertIn("v1.0.0", res.stdout, f"{legacy_mod} warning missing 'v1.0.0'")
+            joined = "\n".join(parsed.get(legacy_mod, []))
+            self.assertIn(canonical_mod, joined, f"{legacy_mod} warning missing '{canonical_mod}'")
+            self.assertIn("v1.0.0", joined, f"{legacy_mod} warning missing 'v1.0.0'")
 
         clean_probe = (
             "import sys; sys.modules['curses'] = None; sys.modules['_curses'] = None; "

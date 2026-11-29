@@ -100,7 +100,8 @@ class TestTUIAppWatchIntegration(TestCase):
         self.assertTrue(is_err)
         self.assertIn("Select a train first", str(msg))
 
-    def test_toggle_watch_with_selected_train(self) -> None:
+    @patch("railmon.alerts.dispatch_terminal_bell")
+    def test_toggle_watch_with_selected_train(self, _mock_bell: MagicMock) -> None:
         pos = make_dummy_pos("t-52", "IC 52")
         self.store.update_positions([pos])
         self.store.select_next()
@@ -119,12 +120,16 @@ class TestTUIAppWatchIntegration(TestCase):
         self.assertFalse(is_err2)
         self.assertIn("Watch Alert OFF: IC 52", str(msg2))
 
-    @patch("railmon_watchdog.dispatch_desktop_notification")
-    @patch("railmon_watchdog.dispatch_terminal_bell")
+    @patch("railmon.alerts.dispatchers.dispatch_desktop_notification")
+    @patch("railmon.alerts.dispatchers.dispatch_terminal_bell")
+    @patch("railmon.alerts.dispatch_desktop_notification")
+    @patch("railmon.alerts.dispatch_terminal_bell")
     def test_in_tui_watch_alert_evaluation(
         self,
         mock_bell: MagicMock,
         mock_desktop: MagicMock,
+        _mock_disp_bell: MagicMock,
+        _mock_disp_desktop: MagicMock,
     ) -> None:
         pos1 = make_dummy_pos("t-52", "IC 52", speed=0.0, delay=0.0)
         self.store.update_positions([pos1])

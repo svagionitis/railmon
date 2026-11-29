@@ -42,7 +42,11 @@ class TestStaticSafetyAnalyzer(unittest.TestCase):
 
     def test_codebase_passes_strict_safety_gate(self) -> None:
         """TC-SAFE-01: Full railmon production and test codebase passes strict MISRA/AUTOSAR AST gate."""
-        exit_code = self.auditor.main(["--strict"])
+        import contextlib
+        import io
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            exit_code = self.auditor.main(["--strict"])
         self.assertEqual(exit_code, 0, "Codebase failed strict MISRA/AUTOSAR AST safety audit")
 
     def test_detects_forbidden_dynamic_execution_and_shell(self) -> None:

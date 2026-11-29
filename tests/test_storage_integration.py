@@ -103,7 +103,9 @@ class TestStreamWorkerRecorderIntegration(unittest.TestCase):
             recorder=recorder,
         )
         worker.start()
-        time.sleep(0.4)
+        deadline = time.monotonic() + 2.0
+        while store.get_snapshot().total_messages_received < 10 and time.monotonic() < deadline:
+            time.sleep(0.01)
         stream_done.set()
 
         worker.stop()
@@ -226,7 +228,6 @@ class TestHistoryCLIIntegration(unittest.TestCase):
             _sample_position("IC50", lat=38.1, lng=23.7, speed=120.0, station="Katerini", timestamp="2026-11-18T08:30:00Z"),
             _sample_position("IC50", lat=38.2, lng=23.7, speed=140.0, station="Platy", timestamp="2026-11-18T09:00:00Z"),
         ])
-        time.sleep(0.3)
         recorder.stop()
 
         self.parser = build_parser()

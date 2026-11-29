@@ -196,8 +196,8 @@ class TestRendererEnumCoercion(unittest.TestCase):
 class TestCLIFunctionCoercion(unittest.TestCase):
     """Test suite verifying CLI runner function parameter normalization."""
 
-    @patch("railmon.cli.main.run_plain_stream_mode")
-    @patch("railmon.cli.main.is_tty_supported", return_value=False)
+    @patch("railmon.cli.commands.core.run_plain_stream_mode")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=False)
     def test_run_tui_mode_legacy_bool_normalization(self, mock_tty, mock_plain):
         with patch("sys.stderr", new_callable=io.StringIO):
             run_tui_mode(demo=True, record=True, enable_deadband=False, ascii_mode=True)

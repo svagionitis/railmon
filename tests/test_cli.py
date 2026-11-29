@@ -4,6 +4,7 @@ import io
 import unittest
 from unittest.mock import MagicMock, patch
 
+import railmon.cli.main
 import train_tracker
 from train_tracker import (
     DeadbandFilterMode,
@@ -165,10 +166,10 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
             self.assertEqual(ret, 0)
             self.assertIn("Process interrupted by user.", mock_stdout.getvalue())
 
-    @patch("railmon.cli.main.is_tty_supported", return_value=True)
-    @patch("tui.app.run_tui", side_effect=RuntimeError("Simulated Curses crash"))
-    @patch("tui.stream_worker.StreamWorker.start")
-    @patch("tui.stream_worker.StreamWorker.stop")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=True)
+    @patch("railmon.tui.app.run_tui", side_effect=RuntimeError("Simulated Curses crash"))
+    @patch("railmon.ingestion.workers.StreamWorker.start")
+    @patch("railmon.ingestion.workers.StreamWorker.stop")
     def test_tui_worker_cleanup_on_error(self, mock_worker_stop, mock_worker_start, mock_run_tui, mock_is_tty):
         """TC-CLI-12: worker.stop() is guaranteed to execute even if run_tui raises."""
         with self.assertRaises(RuntimeError):
@@ -182,8 +183,8 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
         train_tracker.demo_cli()
         mock_main.assert_called_once()
 
-    @patch("railmon.cli.main.is_tty_supported", return_value=True)
-    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=True)
+    @patch("railmon.cli.commands.core.run_plain_stream_mode")
     @patch("sys.platform", "win32")
     def test_run_tui_mode_windows_missing_curses(self, mock_plain, mock_is_tty):
         """Verify friendly error message and fallback on Windows when windows-curses is missing."""
@@ -208,8 +209,8 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
                     archive_path=None,
                 )
 
-    @patch("railmon.cli.main.is_tty_supported", return_value=True)
-    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=True)
+    @patch("railmon.cli.commands.core.run_plain_stream_mode")
     @patch("sys.platform", "linux")
     def test_run_tui_mode_linux_missing_curses(self, mock_plain, mock_is_tty):
         """Verify graceful plain-text fallback on Linux when _curses is unavailable."""
@@ -236,15 +237,15 @@ class TestCLIDispatchAndLifecycle(unittest.TestCase):
                     archive_path=None,
                 )
 
-    @patch("railmon.cli.main.is_tty_supported", return_value=True)
-    @patch("railmon.cli.main.run_plain_stream_mode")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=True)
+    @patch("railmon.cli.commands.core.run_plain_stream_mode")
     @patch("sys.platform", "linux")
     def test_run_tui_mode_reraises_unrelated_import_error(self, mock_plain, mock_is_tty):
         """Verify unrelated ImportError/ModuleNotFoundError is not masked as missing curses."""
         orig_import = __import__
 
         def fake_import(name, *args, **kwargs):
-            if name == "tui.app":
+            if name in ("tui.app", "railmon.tui.app"):
                 raise ModuleNotFoundError("No module named 'nonexistent_dep'", name="nonexistent_dep")
             return orig_import(name, *args, **kwargs)
 
@@ -326,8 +327,8 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
                 run_tui(store=mock_store, worker=mock_worker)
             self.assertIn("not an interactive TTY", str(ctx.exception))
 
-    @patch("railmon.cli.main.run_plain_stream_mode")
-    @patch("railmon.cli.main.is_tty_supported", return_value=False)
+    @patch("railmon.cli.commands.core.run_plain_stream_mode")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=False)
     def test_run_tui_mode_falls_back_on_non_tty(self, mock_is_tty, mock_plain):
         """TC-TTY-03: run_tui_mode falls back to run_plain_stream_mode when stdout is not a TTY."""
         with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
@@ -351,8 +352,8 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
                 archive_path="test_arch.db",
             )
 
-    @patch("railmon.cli.main.run_plain_stream_mode")
-    @patch("railmon.cli.main.is_tty_supported", return_value=True)
+    @patch("railmon.cli.commands.core.run_plain_stream_mode")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=True)
     def test_run_tui_mode_falls_back_on_curses_error(self, mock_is_tty, mock_plain):
         """TC-TTY-04: run_tui_mode catches curses.error and falls back to plain stream."""
         try:
@@ -361,9 +362,9 @@ class TestCLITTYAndHeadlessFallback(unittest.TestCase):
         except ImportError:
             curses_err = Exception("curses error")
 
-        with patch("tui.app.run_tui", side_effect=curses_err):
-            with patch("tui.stream_worker.StreamWorker.start") as mock_start:
-                with patch("tui.stream_worker.StreamWorker.stop") as mock_stop:
+        with patch("railmon.tui.app.run_tui", side_effect=curses_err):
+            with patch("railmon.ingestion.workers.StreamWorker.start") as mock_start:
+                with patch("railmon.ingestion.workers.StreamWorker.stop") as mock_stop:
                     with patch("sys.stderr", new_callable=io.StringIO) as mock_stderr:
                         railmon.cli.main.run_tui_mode(
                             source=TelemetrySource.DEMO,
@@ -463,8 +464,8 @@ class TestCLIASCIIFallbackRouting(unittest.TestCase):
             glyph_mode=GlyphMode.AUTO,
         )
 
-    @patch("railmon.cli.main.is_tty_supported", return_value=True)
-    @patch("tui.app.run_tui")
+    @patch("railmon.cli.commands.core.is_tty_supported", return_value=True)
+    @patch("railmon.tui.app.run_tui")
     def test_run_tui_mode_forwards_ascii_mode(self, mock_run_tui, mock_tty):
         """TC-ASCII-03: Verify run_tui_mode passes resolved ascii_mode to run_tui."""
         run_tui_mode(demo=True, ascii_mode=True)
@@ -472,7 +473,7 @@ class TestCLIASCIIFallbackRouting(unittest.TestCase):
         _, kwargs = mock_run_tui.call_args
         self.assertTrue(kwargs.get("ascii_mode"))
 
-    @patch("railmon.cli.main.run_tui_mode")
+    @patch("railmon.cli.commands.daemons.run_tui_mode")
     def test_main_replay_routes_to_tui_mode_and_validates_missing_db(self, mock_run_tui):
         """TC-F42-08b: Verify --replay validates DB file existence and dispatches TelemetrySource.REPLAY."""
         import os
