@@ -970,6 +970,38 @@ class TelemetryStore:
         open_line_floor = self._telemetry_drop_threshold_sec + DEFAULT_POST_DROP_RETENTION_SEC
         return max(self._stale_timeout_sec, open_line_floor)
 
+    def _evict_aux_stale_entries(self, ref_now: float) -> bool:
+        """Evict expired pending history entries and stale ghosts (caller holds _lock)."""
+        expired_pending = [
+            tid
+            for tid, (staged_at, _) in self._pending_history.items()
+            if (ref_now - staged_at) > PENDING_HISTORY_TTL_SEC
+        ]
+        for tid in expired_pending:
+            del self._pending_history[tid]
+
+        stale_ghost_ids = [
+            gid
+            for gid, grec in self._ghosts.items()
+            if (ref_now - grec.last_updated) > self._ghost_stale_timeout_sec
+        ]
+        for gid in stale_ghost_ids:
+            del self._ghosts[gid]
+        return bool(stale_ghost_ids)
+
+    def _purge_orphaned_conflicts(self, stale_set: Set[str]) -> None:
+        """Remove active conflicts referencing pruned trains (caller holds _lock)."""
+        orphaned_conflict_keys = [
+            cid
+            for cid, c in self._active_conflicts.items()
+            if c.train_id_1 in stale_set or c.train_id_2 in stale_set
+        ]
+        for cid in orphaned_conflict_keys:
+            del self._active_conflicts[cid]
+        self._previous_conflict_keys = {
+            key for key in self._previous_conflict_keys if key[0] not in orphaned_conflict_keys
+        }
+
     def prune_stale_trains(
         self,
         max_age_sec: Optional[float] = None,
@@ -996,25 +1028,10 @@ class TelemetryStore:
                 if (ref_now - rec.last_updated)
                 > self._compute_record_eviction_ttl(rec, explicit_cutoff)
             ]
-            # Evict expired pending trainHistory staging entries and stale ghosts (F-10.1)
-            expired_pending = [
-                tid
-                for tid, (staged_at, _) in self._pending_history.items()
-                if (ref_now - staged_at) > PENDING_HISTORY_TTL_SEC
-            ]
-            for tid in expired_pending:
-                del self._pending_history[tid]
-
-            stale_ghost_ids = [
-                gid
-                for gid, grec in self._ghosts.items()
-                if (ref_now - grec.last_updated) > self._ghost_stale_timeout_sec
-            ]
-            for gid in stale_ghost_ids:
-                del self._ghosts[gid]
+            pruned_ghosts = self._evict_aux_stale_entries(ref_now)
 
             if not stale_ids:
-                if stale_ghost_ids:
+                if pruned_ghosts:
                     self._telemetry_version += 1
                 self._last_prune_ts = ref_now
                 return 0
@@ -1027,15 +1044,7 @@ class TelemetryStore:
             self._watched_train_ids.difference_update(stale_set)
 
             # Immediately purge active conflicts referencing any pruned train
-            orphaned_conflict_keys = [
-                cid for cid, c in self._active_conflicts.items()
-                if c.train_id_1 in stale_set or c.train_id_2 in stale_set
-            ]
-            for cid in orphaned_conflict_keys:
-                del self._active_conflicts[cid]
-            self._previous_conflict_keys = {
-                key for key in self._previous_conflict_keys if key[0] not in orphaned_conflict_keys
-            }
+            self._purge_orphaned_conflicts(stale_set)
 
             # Re-evaluate conflicts across remaining active trains
             self._recompute_conflicts(ref_now)

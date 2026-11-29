@@ -254,6 +254,42 @@ def _parse_allowed_hosts_arg(raw_value: Optional[str]) -> Optional[Tuple[str, ..
         return None
 
 
+def _parse_serve_replay_args(args: argparse.Namespace) -> Optional[Tuple[str, float]]:
+    """Validate optional --replay database path and --speed for run_serve_mode."""
+    replay_db = getattr(args, "replay", None)
+    if replay_db is not None:
+        replay_db_str = str(replay_db).strip()
+        if replay_db_str and not os.path.exists(replay_db_str):
+            print(
+                f"[ERROR] Historical replay database not found: '{replay_db_str}'",
+                file=sys.stderr,
+            )
+            return None
+    else:
+        replay_db_str = ""
+
+    raw_speed = getattr(args, "speed", None)
+    replay_speed = float(raw_speed) if raw_speed is not None else 1.0
+    if not math.isfinite(replay_speed) or replay_speed <= 0.0:
+        print(
+            f"[ERROR] Invalid replay speed: {replay_speed}. Replay speed must be > 0.0.",
+            file=sys.stderr,
+        )
+        return None
+    return replay_db_str, replay_speed
+
+
+def _resolve_serve_source(
+    args: argparse.Namespace, replay_db_str: str
+) -> Tuple[TelemetrySource, bool]:
+    """Resolve TelemetrySource and recording flag for run_serve_mode."""
+    if replay_db_str:
+        return TelemetrySource.REPLAY, False
+    if getattr(args, "demo", False):
+        return TelemetrySource.DEMO, bool(getattr(args, "record", False))
+    return TelemetrySource.LIVE, bool(getattr(args, "record", False))
+
+
 def run_serve_mode(args: argparse.Namespace) -> int:
     """Execute embedded zero-dependency web map server daemon.
 
@@ -290,26 +326,10 @@ def run_serve_mode(args: argparse.Namespace) -> int:
     if allowed_hosts is None:
         return 2
 
-    replay_db = getattr(args, "replay", None)
-    if replay_db is not None:
-        replay_db_str = str(replay_db).strip()
-        if replay_db_str and not os.path.exists(replay_db_str):
-            print(
-                f"[ERROR] Historical replay database not found: '{replay_db_str}'",
-                file=sys.stderr,
-            )
-            return 2
-    else:
-        replay_db_str = ""
-
-    raw_speed = getattr(args, "speed", None)
-    replay_speed = float(raw_speed) if raw_speed is not None else 1.0
-    if not math.isfinite(replay_speed) or replay_speed <= 0.0:
-        print(
-            f"[ERROR] Invalid replay speed: {replay_speed}. Replay speed must be > 0.0.",
-            file=sys.stderr,
-        )
+    replay_parsed = _parse_serve_replay_args(args)
+    if replay_parsed is None:
         return 2
+    replay_db_str, replay_speed = replay_parsed
 
     tile_provider_enum = TileProvider.from_string(
         getattr(args, "tile_provider", "carto-dark")
@@ -324,15 +344,7 @@ def run_serve_mode(args: argparse.Namespace) -> int:
         )
 
     # 3. Resolve Telemetry Source & Persistence Flags
-    if replay_db_str:
-        source = TelemetrySource.REPLAY
-        is_rec = False
-    elif getattr(args, "demo", False):
-        source = TelemetrySource.DEMO
-        is_rec = bool(getattr(args, "record", False))
-    else:
-        source = TelemetrySource.LIVE
-        is_rec = bool(getattr(args, "record", False))
+    source, is_rec = _resolve_serve_source(args, replay_db_str)
 
     db_path = getattr(args, "db", "railway_history.db")
     enable_deadband = not getattr(args, "no_filter_deadband", False)

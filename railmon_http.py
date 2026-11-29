@@ -1,5 +1,6 @@
 """Backwards-compatible shim re-exporting railmon.http.base."""
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.http.base import (
     dataclass,
     BaseHTTPRequestHandler,
@@ -103,3 +104,5 @@ __all__ = [
     "BoundedHTTPRequestHandler",
     "BoundedHTTPServer",
 ]
+
+warn_legacy_shim("railmon_http", "railmon.http.base")

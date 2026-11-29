@@ -2,16 +2,15 @@
 -r requirements.txt
 
 # Testing & coverage
-pytest>=7.0.0
-pytest-cov>=4.0.0
+pytest>=7.0.0,<9.0.0
+pytest-cov>=4.0.0,<7.0.0
 
-# Type checking, linting & security analysis
-mypy>=1.4.0
-flake8>=6.0.0
-flake8-bugbear>=23.7.0
-black>=23.7.0
-ruff>=0.4.0
-bandit>=1.7.5
+# Type checking, linting, formatting & security analysis
+mypy>=1.4.0,<2.0.0
+black>=23.7.0,<26.0.0
+ruff>=0.4.0,<1.0.0
+bandit>=1.7.5,<2.0.0
+pip-audit>=2.7.0,<3.0.0
 
 # Wheel packaging verification
-build>=1.0.0
+build>=1.0.0,<2.0.0

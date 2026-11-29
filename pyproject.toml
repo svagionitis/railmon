@@ -48,11 +48,10 @@ dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
     "mypy>=1.4.0",
-    "flake8>=6.0.0",
-    "flake8-bugbear>=23.7.0",
     "black>=23.7.0",
     "ruff>=0.4.0",
     "bandit>=1.7.5",
+    "pip-audit>=2.7.0",
     "build>=1.0.0",
 ]
 
@@ -95,6 +94,7 @@ packages = [
 ]
 
 [tool.setuptools.package-data]
+"railmon" = ["py.typed"]
 "railmon.topology.data" = ["*.json"]
 
 # Tool configurations
@@ -145,7 +145,7 @@ select = ["E", "W", "F", "B", "BLE", "C90", "S", "RET", "SIM", "PIE", "PLC", "PL
 ignore = ["E501", "S101", "S311"]
 
 [tool.ruff.lint.mccabe]
-max-complexity = 25
+max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "B", "BLE", "C90", "RET"]
@@ -160,6 +160,7 @@ omit = ["tests/*"]
 
 [tool.coverage.report]
 show_missing = true
+fail_under = 70
 exclude_lines = [
     "pragma: no cover",
     "def __repr__",

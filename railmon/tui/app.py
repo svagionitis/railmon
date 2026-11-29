@@ -905,6 +905,41 @@ class TUIApp:
             return True
         return False
 
+    def _dispatch_normal_action(self, key: int) -> bool:
+        """Dispatch single-key toggle and cycle actions in NORMAL mode."""
+        action_map = {
+            ord("f"): self.toggle_follow,
+            ord("F"): self.toggle_follow,
+            ord("c"): self.clear_all,
+            ord("C"): self.clear_all,
+            ord("s"): self.cycle_sort,
+            ord("S"): self.cycle_sort,
+            ord("b"): self.cycle_breadcrumbs,
+            ord("B"): self.cycle_breadcrumbs,
+            ord("v"): self.cycle_station_labels,
+            ord("V"): self.cycle_station_labels,
+            ord("t"): self.toggle_track_colors,
+            ord("T"): self.toggle_track_colors,
+            ord("g"): self.cycle_infrastructure_layers,
+            ord("G"): self.cycle_infrastructure_layers,
+            ord("i"): self.toggle_timetable_modal,
+            ord("I"): self.toggle_timetable_modal,
+            ord("w"): self.launch_cab_stream_for_selected_train,
+            ord("W"): self.launch_cab_stream_for_selected_train,
+            ord("a"): self.toggle_watch_selected_train,
+            ord("A"): self.toggle_watch_selected_train,
+            getattr(curses, "KEY_F10", 274): self.cycle_theme,
+            ord("K"): self.cycle_theme,
+            ord("u"): self.toggle_ghost_trains,
+            ord("U"): self.toggle_ghost_trains,
+            ord(" "): self.toggle_pause,
+        }
+        handler = action_map.get(key)
+        if handler is not None:
+            handler()
+            return True
+        return False
+
     def _handle_normal_input(self, key: int) -> bool:
         """Handle input event in NORMAL navigation mode.
 
@@ -923,83 +958,25 @@ class TUIApp:
             return True
 
         # Train selection cycling
-        elif key in (ord("\t"), ord("n")):
+        if key in (ord("\t"), ord("n")):
             self.cycle_selection(CycleDirection.FORWARD)
         elif key in (curses.KEY_BTAB, ord("p"), ord("P")):
             self.cycle_selection(CycleDirection.BACKWARD)
-
-        # Auto-follow camera toggle
-        elif key in (ord("f"), ord("F")):
-            self.toggle_follow()
-
-        # Clear filters and selection
-        elif key in (ord("c"), ord("C")):
-            self.clear_all()
-
-        # Cycle train roster sorting (Train ID, Speed, Delay)
-        elif key in (ord("s"), ord("S")):
-            self.cycle_sort()
-
-        # Cycle historical breadcrumb trail mode (All, Selected, Off)
-        elif key in (ord("b"), ord("B")):
-            self.cycle_breadcrumbs()
-
-        # Cycle station label visibility mode (All, Hubs Only, Markers Only)
-        elif key in (ord("v"), ord("V")):
-            self.cycle_station_labels()
-
-        # Toggle corridor-colored Braille track rendering (Uniform, Corridor)
-        elif key in (ord("t"), ord("T")):
-            self.toggle_track_colors()
-
-        # Cycle Infrastructure GIS Layers: Tunnels, Bridges & Signals (F-7.2)
-        elif key in (ord("g"), ord("G")):
-            self.cycle_infrastructure_layers()
-
-        # Cycle Station Departure Board & Proximity Inspector Mode
         elif key == ord("m"):
             self.cycle_station_inspector(exit_if_active=False)
         elif key == ord("M"):
             self.cycle_station_inspector(exit_if_active=True)
-
-        # Toggle Train Timetable & Intermediate Stop Inspector modal (F-6.2)
-        elif key in (ord("i"), ord("I")):
-            self.toggle_timetable_modal()
-
-        # Launch Live Locomotive Forward Cab Video Stream (F-7.1)
-        elif key in (ord("w"), ord("W")):
-            self.launch_cab_stream_for_selected_train()
-
-        # Toggle Proximity & Delay Push Alerting Watchdog for Selected Train (F-6.3)
-        elif key in (ord("a"), ord("A")):
-            self.toggle_watch_selected_train()
-
-        # Cycle Terminal Color Theme Profile (F-7.3)
-        elif key in (getattr(curses, "KEY_F10", 274), ord("K")):
-            self.cycle_theme()
-
-        # Toggle untracked scheduled ghost runs visibility (F-10.1)
-        elif key in (ord("u"), ord("U")):
-            self.toggle_ghost_trains()
-
-        # Tier 4 export ('e'/'E') & DVR timeline scrubbing / speed ('[', ']', '<', '>')
+        elif self._dispatch_normal_action(key):
+            pass
         elif self._handle_dvr_and_export_input(key):
             pass
-
-        # Search filter prompt activation
         elif key in SEARCH_OPEN_KEYS:
             self._pre_search_query = self.store.get_snapshot().filter_query
             self.search_buffer = self._pre_search_query
             self.input_mode = InputMode.SEARCH
-
-        # Toggle help dialog
         elif key == ord("?"):
             self.show_help = not self.show_help
             self.input_mode = InputMode.HELP if self.show_help else InputMode.NORMAL
-
-        # Pause / resume telemetry
-        elif key == ord(" "):
-            self.toggle_pause()
 
         return True
 
@@ -1789,6 +1766,31 @@ class TUIApp:
             except (OSError, RuntimeError, ImportError) as exc:
                 logger.debug("Failed to dispatch terminal bell: %s", exc)
 
+    def _flush_rendered_frame(self) -> None:
+        """Flush all dirty curses windows using double buffering (noutrefresh + doupdate)."""
+        if self.geometry.is_valid:
+            for win in self.windows.values():
+                if win is not self.stdscr:
+                    try:
+                        win.noutrefresh()
+                    except curses.error:
+                        pass
+            if self.show_help or self.show_timetable:
+                try:
+                    self.stdscr.noutrefresh()
+                except curses.error:
+                    pass
+        else:
+            try:
+                self.stdscr.noutrefresh()
+            except curses.error:
+                pass
+
+        try:
+            curses.doupdate()
+        except curses.error:
+            pass
+
     def run_loop(self) -> None:
         """Execute the double-buffered application event loop at target FPS."""
         self.setup_terminal()
@@ -1894,28 +1896,7 @@ class TUIApp:
                     )
 
                     # 4b. Flush frame using double buffering (noutrefresh + doupdate)
-                    if self.geometry.is_valid:
-                        for win in self.windows.values():
-                            if win is not self.stdscr:
-                                try:
-                                    win.noutrefresh()
-                                except curses.error:
-                                    pass
-                        if self.show_help or self.show_timetable:
-                            try:
-                                self.stdscr.noutrefresh()
-                            except curses.error:
-                                pass
-                    else:
-                        try:
-                            self.stdscr.noutrefresh()
-                        except curses.error:
-                            pass
-
-                    try:
-                        curses.doupdate()
-                    except curses.error:
-                        pass
+                    self._flush_rendered_frame()
 
                     # 4c. Update cache signatures
                     self._force_redraw = False

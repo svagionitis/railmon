@@ -719,6 +719,36 @@ def _is_corridor_single_track(
     return True
 
 
+def _bucket_trains_by_corridor(
+    active_trains: Sequence[Any],
+    tracks_data: Optional[Dict[str, Any]],
+    cfg: ConflictWatchdogConfig,
+    last_updated_by_id: Optional[Mapping[str, float]],
+) -> Dict[str, List[Tuple[Any, Optional[float]]]]:
+    """Group active trains by canonical corridor, re-bucketing shared double-track trunks."""
+    corridor_buckets: Dict[str, List[Tuple[Any, Optional[float]]]] = {}
+    for entry in active_trains:
+        pos, obs_ts = _unwrap_train_entry(entry)
+        if obs_ts is None and last_updated_by_id is not None:
+            pos_id = str(getattr(pos, "id", ""))
+            obs_ts = _coerce_finite_epoch(last_updated_by_id.get(pos_id))
+        cid = resolve_train_corridor(
+            pos,
+            tracks_data=tracks_data,
+            max_snap_distance_m=cfg.max_corridor_snap_distance_m,
+        )
+        if not cid or cid == "unassigned":
+            continue
+        trunk_spec = SHARED_DOUBLE_TRACK_TRUNKS.get(cid)
+        if trunk_spec is not None:
+            trunk_cid, min_lat, max_lat = trunk_spec
+            pos_lat = float(getattr(pos, "lat", 0.0))
+            if min_lat <= pos_lat <= max_lat:
+                cid = trunk_cid
+        corridor_buckets.setdefault(cid, []).append((pos, obs_ts))
+    return corridor_buckets
+
+
 def evaluate_train_conflicts(
     active_trains: Sequence[Any],
     tracks_data: Optional[Dict[str, Any]] = None,
@@ -754,27 +784,9 @@ def evaluate_train_conflicts(
     double_track_map = _extract_double_track_map(tracks_data)
 
     # 1. Group active trains by canonical corridor (preserving observation timestamps)
-    corridor_buckets: Dict[str, List[Tuple[Any, Optional[float]]]] = {}
-    for entry in active_trains:
-        pos, obs_ts = _unwrap_train_entry(entry)
-        if obs_ts is None and last_updated_by_id is not None:
-            pos_id = str(getattr(pos, "id", ""))
-            obs_ts = _coerce_finite_epoch(last_updated_by_id.get(pos_id))
-        cid = resolve_train_corridor(
-            pos,
-            tracks_data=tracks_data,
-            max_snap_distance_m=cfg.max_corridor_snap_distance_m,
-        )
-        if not cid or cid == "unassigned":
-            continue
-        # Re-bucket branch trains currently traversing a shared double-track trunk
-        trunk_spec = SHARED_DOUBLE_TRACK_TRUNKS.get(cid)
-        if trunk_spec is not None:
-            trunk_cid, min_lat, max_lat = trunk_spec
-            pos_lat = float(getattr(pos, "lat", 0.0))
-            if min_lat <= pos_lat <= max_lat:
-                cid = trunk_cid
-        corridor_buckets.setdefault(cid, []).append((pos, obs_ts))
+    corridor_buckets = _bucket_trains_by_corridor(
+        active_trains, tracks_data, cfg, last_updated_by_id
+    )
 
     alerts: List[ConflictAlert] = []
     seen_pairs: Set[Tuple[str, str]] = set()

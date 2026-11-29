@@ -1,5 +1,6 @@
 """Backwards-compatible shim re-exporting railmon.http.metrics."""
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.http.metrics import (
     List,
     BaseCollector,
@@ -53,3 +54,5 @@ __all__ = [
     "__version__",
     "__author__",
 ]
+
+warn_legacy_shim("exporter", "railmon.http.metrics")

@@ -9,6 +9,7 @@ import logging
 import sys
 import urllib.request  # noqa: F401 - preserved for legacy mock.patch targets
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.cli.commands.core import (
     _build_tui_worker,
     _format_plain_train_line,
@@ -129,3 +130,5 @@ logger = logging.getLogger("railmon.train_tracker")
 
 if __name__ == "__main__":
     sys.exit(main())
+else:
+    warn_legacy_shim("train_tracker", "railmon.cli")

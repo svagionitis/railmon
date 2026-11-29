@@ -293,6 +293,76 @@ def _resolve_mock_station_sequence(
     return seq, t_type, s_type, "Athens", "Thessaloniki"
 
 
+def _build_mock_stop_entry(
+    idx: int,
+    total_stops: int,
+    stn: StationNode,
+    clean_num: str,
+    base_hour: int,
+    base_min: int,
+    step_min: int,
+    dwell_min: int,
+    current_idx: int,
+    delay_min: int,
+) -> Dict[str, Any]:
+    """Construct a single synthesized timetable stop dictionary."""
+    sched_arr_total = base_min + idx * step_min
+    sched_dep_total = sched_arr_total + dwell_min
+
+    arr_h = (base_hour + (sched_arr_total // 60)) % 24
+    arr_m = sched_arr_total % 60
+    dep_h = (base_hour + (sched_dep_total // 60)) % 24
+    dep_m = sched_dep_total % 60
+
+    sched_arr_str = None if idx == 0 else f"{arr_h:02d}:{arr_m:02d}"
+    sched_dep_str = None if idx == total_stops - 1 else f"{dep_h:02d}:{dep_m:02d}"
+
+    is_passed = idx < current_idx
+    is_current = idx == current_idx
+
+    if is_passed:
+        status = "DEPARTED"
+        act_arr_total = sched_arr_total + delay_min
+        act_dep_total = sched_dep_total + delay_min
+        act_arr_h = (base_hour + (act_arr_total // 60)) % 24
+        act_arr_m = act_arr_total % 60
+        act_dep_h = (base_hour + (act_dep_total // 60)) % 24
+        act_dep_m = act_dep_total % 60
+        act_arr_str = None if idx == 0 else f"{act_arr_h:02d}:{act_arr_m:02d}"
+        act_dep_str = None if idx == total_stops - 1 else f"{act_dep_h:02d}:{act_dep_m:02d}"
+        stop_delay = delay_min
+    elif is_current:
+        status = "APPROACH"
+        act_arr_total = sched_arr_total + delay_min
+        act_arr_h = (base_hour + (act_arr_total // 60)) % 24
+        act_arr_m = act_arr_total % 60
+        act_arr_str = f"{act_arr_h:02d}:{act_arr_m:02d}"
+        act_dep_str = None
+        stop_delay = delay_min
+    else:
+        status = "SCHEDULED"
+        act_arr_str = None
+        act_dep_str = None
+        stop_delay = 0
+
+    plat_num = str(((idx + hash(clean_num)) % 4) + 1)
+    return {
+        "stopSequence": idx + 1,
+        "stationId": stn.id,
+        "stationNameGreek": stn.name_el,
+        "stationNameEnglish": stn.name_en,
+        "scheduledArrival": sched_arr_str,
+        "actualArrival": act_arr_str,
+        "scheduledDeparture": sched_dep_str,
+        "actualDeparture": act_dep_str,
+        "platform": plat_num,
+        "delayMinutes": stop_delay,
+        "status": status,
+        "is_passed": is_passed,
+        "is_current": is_current,
+    }
+
+
 def generate_mock_train_schedule(
     train_number: str,
     stations: Optional[Dict[str, StationNode]] = None,
@@ -346,66 +416,21 @@ def generate_mock_train_schedule(
         current_idx = max(1, min(len(seq) - 1, len(seq) // 3))
 
     step_min = 18 if train_type in ("IC", "Freight") else 7
-    stops: List[Dict[str, Any]] = []
-
-    for i, stn in enumerate(seq):
-        sched_arr_total = base_min + i * step_min
-        sched_dep_total = sched_arr_total + dwell_min
-
-        arr_h = (base_hour + (sched_arr_total // 60)) % 24
-        arr_m = sched_arr_total % 60
-        dep_h = (base_hour + (sched_dep_total // 60)) % 24
-        dep_m = sched_dep_total % 60
-
-        sched_arr_str = None if i == 0 else f"{arr_h:02d}:{arr_m:02d}"
-        sched_dep_str = None if i == len(seq) - 1 else f"{dep_h:02d}:{dep_m:02d}"
-
-        is_passed = i < current_idx
-        is_current = i == current_idx
-
-        if is_passed:
-            status = "DEPARTED"
-            act_arr_total = sched_arr_total + delay_min
-            act_dep_total = sched_dep_total + delay_min
-            act_arr_h = (base_hour + (act_arr_total // 60)) % 24
-            act_arr_m = act_arr_total % 60
-            act_dep_h = (base_hour + (act_dep_total // 60)) % 24
-            act_dep_m = act_dep_total % 60
-            act_arr_str = None if i == 0 else f"{act_arr_h:02d}:{act_arr_m:02d}"
-            act_dep_str = None if i == len(seq) - 1 else f"{act_dep_h:02d}:{act_dep_m:02d}"
-            stop_delay = delay_min
-        elif is_current:
-            status = "APPROACH"
-            act_arr_total = sched_arr_total + delay_min
-            act_arr_h = (base_hour + (act_arr_total // 60)) % 24
-            act_arr_m = act_arr_total % 60
-            act_arr_str = f"{act_arr_h:02d}:{act_arr_m:02d}"
-            act_dep_str = None
-            stop_delay = delay_min
-        else:
-            status = "SCHEDULED"
-            act_arr_str = None
-            act_dep_str = None
-            stop_delay = 0
-
-        # Alternate platform track 1..4 based on index
-        plat_num = str(((i + hash(clean_num)) % 4) + 1)
-
-        stops.append({
-            "stopSequence": i + 1,
-            "stationId": stn.id,
-            "stationNameGreek": stn.name_el,
-            "stationNameEnglish": stn.name_en,
-            "scheduledArrival": sched_arr_str,
-            "actualArrival": act_arr_str,
-            "scheduledDeparture": sched_dep_str,
-            "actualDeparture": act_dep_str,
-            "platform": plat_num,
-            "delayMinutes": stop_delay,
-            "status": status,
-            "is_passed": is_passed,
-            "is_current": is_current,
-        })
+    stops: List[Dict[str, Any]] = [
+        _build_mock_stop_entry(
+            i,
+            len(seq),
+            stn,
+            clean_num,
+            base_hour,
+            base_min,
+            step_min,
+            dwell_min,
+            current_idx,
+            delay_min,
+        )
+        for i, stn in enumerate(seq)
+    ]
 
     origin_stn = seq[0]
     dest_stn = seq[-1]

@@ -737,14 +737,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--max-complexity",
         type=int,
-        default=25,
-        help="Hard error ceiling for McCabe cyclomatic complexity (default: 25).",
+        default=20,
+        help="Hard error ceiling for McCabe cyclomatic complexity (default: 20).",
     )
     parser.add_argument(
         "--warn-complexity",
         type=int,
-        default=25,
-        help="Warning threshold for McCabe cyclomatic complexity (default: 25; use --advisory or 15 for advisory report).",
+        default=20,
+        help="Warning threshold for McCabe cyclomatic complexity (default: 20; use --advisory or 15 for advisory report).",
+    )
+    parser.add_argument(
+        "--max-advisory",
+        type=int,
+        default=None,
+        help="Optional ceiling on advisory warning count (exit 1 if exceeded).",
     )
     parser.add_argument(
         "--max-nesting",
@@ -794,6 +800,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if errors or (args.strict and warnings):
         print("  RESULT: FAILED")
+        return 1
+
+    if args.max_advisory is not None and len(warnings) > args.max_advisory:
+        print(
+            f"  RESULT: FAILED (warnings {len(warnings)} exceed --max-advisory {args.max_advisory})"
+        )
         return 1
 
     print("  RESULT: PASSED")

@@ -1,5 +1,6 @@
 """Backwards-compatible shim re-exporting railmon.http.gtfs_rt."""
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.http.gtfs_rt import (
     List,
     FEED_STEMS,
@@ -153,3 +154,5 @@ __all__ = [
     "__version__",
     "__author__",
 ]
+
+warn_legacy_shim("gtfs_rt", "railmon.http.gtfs_rt")

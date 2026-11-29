@@ -285,6 +285,110 @@ class WatchdogEvaluator:
         self.state = WatchState(train_number=self.config.train_number)
         self._lock = threading.Lock()
 
+    def _eval_departure_trigger(
+        self,
+        now_iso: str,
+        spd: float,
+        dly: float,
+        cur_pt: Optional[GeoPoint],
+        lat: Optional[float],
+        lng: Optional[float],
+    ) -> Optional[WatchAlertEvent]:
+        """Evaluate departure confirmation trigger (caller holds _lock)."""
+        st = self.state
+        if st.has_departed:
+            return None
+        has_moved = False
+        if st.initial_point is not None and cur_pt is not None:
+            if haversine_distance_km(st.initial_point, cur_pt) >= 0.25:
+                has_moved = True
+        if spd < 5.0 and not has_moved:
+            return None
+        st.has_departed = True
+        dep_headline = f"DEPARTURE: Train {self.config.train_number} Departed"
+        dep_msg = (
+            f"Train {self.config.train_number} has confirmed departure "
+            f"(Speed: {spd:.1f} km/h, Delay: {int(dly):+d}m)."
+        )
+        return WatchAlertEvent(
+            timestamp=now_iso,
+            train_number=self.config.train_number,
+            trigger_type=WatchTriggerType.DEPARTURE,
+            headline=dep_headline,
+            message=dep_msg,
+            current_speed_kmh=spd,
+            current_delay_min=dly,
+            delay_delta_min=0.0,
+            distance_to_dest_km=None,
+            eta_dest_minutes=None,
+            destination_name=self.config.destination_name,
+            current_lat=lat,
+            current_lng=lng,
+        )
+
+    def _eval_delay_trigger(
+        self,
+        now_ts: float,
+        now_iso: str,
+        spd: float,
+        dly: float,
+        lat: Optional[float],
+        lng: Optional[float],
+    ) -> Optional[WatchAlertEvent]:
+        """Evaluate delay spike or recovery trigger (caller holds _lock)."""
+        st = self.state
+        delay_delta = dly - st.last_delay_alert_val
+        cooldown_elapsed = (
+            now_ts - st.last_delay_alert_time
+        ) >= self.config.cooldown_delay_alert_sec
+        if not cooldown_elapsed:
+            return None
+
+        if delay_delta >= self.config.delay_delta_threshold_min:
+            st.last_delay_alert_val = dly
+            st.last_delay_alert_time = now_ts
+            return WatchAlertEvent(
+                timestamp=now_iso,
+                train_number=self.config.train_number,
+                trigger_type=WatchTriggerType.DELAY_INCREASE,
+                headline=f"DELAY INCREASE: Train {self.config.train_number} (+{int(delay_delta)}m)",
+                message=(
+                    f"Train {self.config.train_number} delay increased by {int(delay_delta)}m "
+                    f"to +{int(dly)}m (Speed: {spd:.1f} km/h)."
+                ),
+                current_speed_kmh=spd,
+                current_delay_min=dly,
+                delay_delta_min=delay_delta,
+                distance_to_dest_km=None,
+                eta_dest_minutes=None,
+                destination_name=self.config.destination_name,
+                current_lat=lat,
+                current_lng=lng,
+            )
+
+        if delay_delta <= -self.config.delay_delta_threshold_min:
+            st.last_delay_alert_val = dly
+            st.last_delay_alert_time = now_ts
+            return WatchAlertEvent(
+                timestamp=now_iso,
+                train_number=self.config.train_number,
+                trigger_type=WatchTriggerType.DELAY_REDUCED,
+                headline=f"DELAY REDUCED: Train {self.config.train_number} ({int(delay_delta)}m)",
+                message=(
+                    f"Train {self.config.train_number} recovered {abs(int(delay_delta))}m of delay "
+                    f"(Current delay: {int(dly):+d}m, Speed: {spd:.1f} km/h)."
+                ),
+                current_speed_kmh=spd,
+                current_delay_min=dly,
+                delay_delta_min=delay_delta,
+                distance_to_dest_km=None,
+                eta_dest_minutes=None,
+                destination_name=self.config.destination_name,
+                current_lat=lat,
+                current_lng=lng,
+            )
+        return None
+
     def evaluate_position(
         self,
         pos: Any,
@@ -348,96 +452,16 @@ class WatchdogEvaluator:
             # ------------------------------------------------------------------
             # Trigger 1: Departure Confirmation
             # ------------------------------------------------------------------
-            if not st.has_departed:
-                has_moved = False
-                disp_km = 0.0
-                if st.initial_point is not None and cur_pt is not None:
-                    disp_km = haversine_distance_km(st.initial_point, cur_pt)
-                    if disp_km >= 0.25:
-                        has_moved = True
-
-                if spd >= 5.0 or has_moved:
-                    st.has_departed = True
-                    dep_headline = f"DEPARTURE: Train {self.config.train_number} Departed"
-                    dep_msg = (
-                        f"Train {self.config.train_number} has confirmed departure "
-                        f"(Speed: {spd:.1f} km/h, Delay: {int(dly):+d}m)."
-                    )
-                    events.append(
-                        WatchAlertEvent(
-                            timestamp=now_iso,
-                            train_number=self.config.train_number,
-                            trigger_type=WatchTriggerType.DEPARTURE,
-                            headline=dep_headline,
-                            message=dep_msg,
-                            current_speed_kmh=spd,
-                            current_delay_min=dly,
-                            delay_delta_min=0.0,
-                            distance_to_dest_km=None,
-                            eta_dest_minutes=None,
-                            destination_name=self.config.destination_name,
-                            current_lat=lat,
-                            current_lng=lng,
-                        )
-                    )
+            dep_event = self._eval_departure_trigger(now_iso, spd, dly, cur_pt, lat, lng)
+            if dep_event is not None:
+                events.append(dep_event)
 
             # ------------------------------------------------------------------
             # Trigger 2: Dynamic Delay Changes (Spike or Recovery)
             # ------------------------------------------------------------------
-            delay_delta = dly - st.last_delay_alert_val
-            cooldown_elapsed = (now_ts - st.last_delay_alert_time) >= self.config.cooldown_delay_alert_sec
-
-            if delay_delta >= self.config.delay_delta_threshold_min and cooldown_elapsed:
-                st.last_delay_alert_val = dly
-                st.last_delay_alert_time = now_ts
-                headline = f"DELAY INCREASE: Train {self.config.train_number} (+{int(delay_delta)}m)"
-                msg = (
-                    f"Train {self.config.train_number} delay increased by {int(delay_delta)}m "
-                    f"to +{int(dly)}m (Speed: {spd:.1f} km/h)."
-                )
-                events.append(
-                    WatchAlertEvent(
-                        timestamp=now_iso,
-                        train_number=self.config.train_number,
-                        trigger_type=WatchTriggerType.DELAY_INCREASE,
-                        headline=headline,
-                        message=msg,
-                        current_speed_kmh=spd,
-                        current_delay_min=dly,
-                        delay_delta_min=delay_delta,
-                        distance_to_dest_km=None,
-                        eta_dest_minutes=None,
-                        destination_name=self.config.destination_name,
-                        current_lat=lat,
-                        current_lng=lng,
-                    )
-                )
-
-            elif delay_delta <= -self.config.delay_delta_threshold_min and cooldown_elapsed:
-                st.last_delay_alert_val = dly
-                st.last_delay_alert_time = now_ts
-                headline = f"DELAY REDUCED: Train {self.config.train_number} ({int(delay_delta)}m)"
-                msg = (
-                    f"Train {self.config.train_number} recovered {abs(int(delay_delta))}m of delay "
-                    f"(Current delay: {int(dly):+d}m, Speed: {spd:.1f} km/h)."
-                )
-                events.append(
-                    WatchAlertEvent(
-                        timestamp=now_iso,
-                        train_number=self.config.train_number,
-                        trigger_type=WatchTriggerType.DELAY_REDUCED,
-                        headline=headline,
-                        message=msg,
-                        current_speed_kmh=spd,
-                        current_delay_min=dly,
-                        delay_delta_min=delay_delta,
-                        distance_to_dest_km=None,
-                        eta_dest_minutes=None,
-                        destination_name=self.config.destination_name,
-                        current_lat=lat,
-                        current_lng=lng,
-                    )
-                )
+            delay_event = self._eval_delay_trigger(now_ts, now_iso, spd, dly, lat, lng)
+            if delay_event is not None:
+                events.append(delay_event)
 
             st.last_known_delay = dly
 

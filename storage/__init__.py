@@ -1,5 +1,6 @@
 """Backwards-compatible shim re-exporting railmon.storage."""
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.cli.formatters.tables import (
     format_dwell_table,
     format_file_size,
@@ -83,3 +84,5 @@ __all__ = [
     "validate_export_path",
     "SchemaManager",
 ]
+
+warn_legacy_shim("storage", "railmon.storage")

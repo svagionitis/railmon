@@ -20,27 +20,27 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install test dependencies
+      - name: Install pinned test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest pytest-cov
-          if [ "${{ runner.os }}" = "Windows" ]; then python -m pip install windows-curses; fi
+          python -m pip install pytest==8.3.4 pytest-cov==6.0.0
+          if [ "${{ runner.os }}" = "Windows" ]; then python -m pip install windows-curses==2.4.1; fi
         shell: bash
       - name: Run unittest discovery
         run: python -m unittest discover -s tests
-      - name: Run pytest with coverage
-        run: pytest --cov=railmon --cov-report=term-missing
+      - name: Run pytest with coverage floor
+        run: pytest --cov=railmon --cov-report=term-missing --cov-fail-under=70
 
   static-governance:
     name: Static Safety, Typing & Architecture Gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install dev linters
@@ -49,16 +49,22 @@ jobs:
           python -m pip install -r requirements-dev.txt
       - name: AST 4-Layer Architecture & Acyclicity Gate
         run: python scripts/check_architecture.py --strict
-      - name: MISRA/AUTOSAR/JPL Static Safety AST Gate
+      - name: MISRA/AUTOSAR/JPL Static Safety AST Gate (CC <= 20)
         run: python .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --strict
+      - name: Advisory Complexity Hotspot Ratchet (CC > 15 ceiling)
+        run: python .agents/skills/static-safety-analyzer/scripts/safety_ast_audit.py --advisory --max-advisory 35
       - name: Post-Refactor Duplication & Dead-Code AST Gate
         run: python .agents/skills/refactor-and-dedup-auditor/scripts/refactor_dedup_audit.py --strict
       - name: Ruff Lint Check
         run: ruff check railmon scripts tests
+      - name: Black Format Check
+        run: black --check --diff railmon scripts tests
       - name: Bandit Security Scan
         run: bandit -r railmon -c pyproject.toml
-      - name: Mypy Strict Type Check (Layer 2 & Governance)
-        run: mypy --strict railmon/domain scripts/check_architecture.py
+      - name: Mypy Strict Type Check (Tier-1 Ratchet)
+        run: mypy --strict railmon/domain railmon/topology railmon/safety railmon/storage railmon/alerts railmon/http/base.py railmon/store/listeners.py scripts/check_architecture.py
+      - name: Dev Dependency Vulnerability Audit (pip-audit)
+        run: pip-audit -r requirements-dev.txt
 
   packaging-headless-smoke:
     name: Wheel Build & Headless Smoke (${{ matrix.os }})
@@ -68,13 +74,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Build wheel
         run: |
-          python -m pip install --upgrade pip build
+          python -m pip install --upgrade pip build==1.2.2.post1
           python -m build --wheel
       - name: Install wheel into isolated --no-deps venv outside repo
         shell: bash
@@ -86,37 +92,39 @@ jobs:
             VENV_PY="/tmp/railmon-smoke-venv/bin/python"
           fi
           "$VENV_PY" -m pip install --no-deps dist/railmon-*.whl
-          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names"
+          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names; assert 'railmon/py.typed' in names, 'Missing PEP 561 railmon/py.typed in wheel'"
           cd /tmp
           "$VENV_PY" -m railmon --version
           "$VENV_PY" -m railmon --help >/dev/null
-          "$VENV_PY" -c "import sys; sys.modules['curses']=None; sys.modules['_curses']=None; import railmon.domain, railmon.topology, railmon.safety, railmon.store, railmon.storage, railmon.ingestion, railmon.alerts, railmon.http.base, railmon.http.web, railmon.http.metrics, railmon.http.gtfs_rt; from railmon.http.web.assets import GeoAssetCache; assert len(railmon.topology.load_stations()) > 0; assert len(railmon.topology.load_tracks()) > 0; assert len(railmon.topology.load_infrastructure()) > 0; assert len(railmon.safety.load_speed_limits()) > 0; assert len(railmon.safety.load_slow_orders()) > 0; assert 'FeatureCollection' in GeoAssetCache().get_tracks_geojson(); print('Headless wheel smoke OK')"
+          "$VENV_PY" -W error::DeprecationWarning -c "import sys; sys.modules['curses']=None; sys.modules['_curses']=None; import railmon.domain, railmon.topology, railmon.safety, railmon.store, railmon.storage, railmon.ingestion, railmon.alerts, railmon.http.base, railmon.http.web, railmon.http.metrics, railmon.http.gtfs_rt; from railmon.http.web.assets import GeoAssetCache; assert len(railmon.topology.load_stations()) > 0; assert len(railmon.topology.load_tracks()) > 0; assert len(railmon.topology.load_infrastructure()) > 0; assert len(railmon.safety.load_speed_limits()) > 0; assert len(railmon.safety.load_slow_orders()) > 0; assert 'FeatureCollection' in GeoAssetCache().get_tracks_geojson(); print('Headless wheel smoke OK')"
 
   protocol-golden-gates:
     name: External Protocol Golden Gates (protoc GTFS-RT & promtool OpenMetrics)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Validate GTFS-RT Binary Feeds with Official gtfs-realtime-bindings (protoc)
         run: |
-          python -m pip install --upgrade pip gtfs-realtime-bindings
+          python -m pip install --upgrade pip gtfs-realtime-bindings==1.0.0
           RAILMON_REQUIRE_PROTOC_GOLDEN=1 python -m unittest tests/test_ci_golden_specs.py
       - name: Validate Live /metrics Scrape with Official Prometheus promtool
         shell: bash
         run: |
           PROM_VER="2.55.1"
+          PROM_SHA256="19700bdd42ec31ee162e4079ebda4cd0a44432df4daa637141bdbea4b1cd8927"
           curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VER}/prometheus-${PROM_VER}.linux-amd64.tar.gz" -o /tmp/prom.tar.gz
+          echo "${PROM_SHA256}  /tmp/prom.tar.gz" | sha256sum -c -
           tar -xzf /tmp/prom.tar.gz -C /tmp "prometheus-${PROM_VER}.linux-amd64/promtool"
           PROMTOOL="/tmp/prometheus-${PROM_VER}.linux-amd64/promtool"
           python -c "
           import time, urllib.request
           from railmon.http.metrics import ExporterConfig, MetricsServer
-          from railmon.store import TrainStateStore
+          from railmon.store import TelemetryStore
           from railmon.tui.mock_engine import MockTelemetryEngine
-          store = TrainStateStore()
+          store = TelemetryStore()
           engine = MockTelemetryEngine()
           store.update_positions(engine.step(5.0))
           srv = MetricsServer(store=store, config=ExporterConfig(host='127.0.0.1', port=0))
@@ -140,8 +148,8 @@ jobs:
     name: Documentation Relative Paths & SQLite Storage Benchmark
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Verify zero absolute paths or file:// URI links in docs

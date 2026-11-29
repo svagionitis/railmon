@@ -681,32 +681,12 @@ def _emit_watch_events(
     return False
 
 
-def run_watch_mode(args: argparse.Namespace) -> int:
-    """Execute the headless or interactive train watchdog alerting daemon (railmon watch).
-
-    Args:
-        args: Parsed CLI namespace arguments.
-
-    Returns:
-        Exit code: 0 on clean exit, 1 on error.
-    """
-    from railmon.alerts import (
-        WatchConfig,
-        WatchTriggerType,
-        WatchdogEvaluator,
-        WebhookFormat,
-        format_watch_ticker,
-        parse_notify_minutes,
-    )
-
-    train_num = getattr(args, "train_number", "").strip()
-    if not train_num:
-        sys.stderr.write("Error: Missing required argument: train_number\n")
-        return 1
+def _build_watch_config(args: argparse.Namespace, train_num: str) -> Any:
+    """Build a WatchConfig from parsed CLI arguments and environment fallbacks."""
+    from railmon.alerts import WatchConfig, WebhookFormat, parse_notify_minutes
 
     dest_arg = getattr(args, "dest", None)
-    notify_str = getattr(args, "notify", "15m")
-    notify_eta = parse_notify_minutes(notify_str)
+    notify_eta = parse_notify_minutes(getattr(args, "notify", "15m"))
     notify_dist = float(getattr(args, "distance", 15.0) or 15.0)
     delay_delta = float(getattr(args, "delay_delta", 3.0) or 3.0)
     webhook_url = getattr(args, "webhook", None) or os.environ.get("RAILMON_WEBHOOK_URL")
@@ -721,28 +701,84 @@ def run_watch_mode(args: argparse.Namespace) -> int:
     webhook_token = (
         getattr(args, "webhook_token", None) or os.environ.get("RAILMON_WEBHOOK_TOKEN")
     )
-    enable_bell = not bool(getattr(args, "no_bell", False))
-    enable_desktop = not bool(getattr(args, "no_desktop", False))
-    exit_on_arrival = bool(getattr(args, "once", False))
-    output_json = bool(getattr(args, "json", False))
-    headless = bool(getattr(args, "headless", False) or getattr(args, "daemon", False))
-    demo = bool(getattr(args, "demo", False))
-    is_ascii = bool(getattr(args, "ascii", False))
-
-    config = WatchConfig(
+    return WatchConfig(
         train_number=train_num,
         destination_station=dest_arg,
         notify_eta_minutes=notify_eta,
         notify_distance_km=notify_dist,
         delay_delta_threshold_min=delay_delta,
-        enable_bell=enable_bell,
-        enable_desktop=enable_desktop,
+        enable_bell=not bool(getattr(args, "no_bell", False)),
+        enable_desktop=not bool(getattr(args, "no_desktop", False)),
         webhook_url=webhook_url,
         webhook_format=wb_fmt,
         webhook_chat_id=webhook_chat_id,
         webhook_token=webhook_token,
-        exit_on_arrival=exit_on_arrival,
+        exit_on_arrival=bool(getattr(args, "once", False)),
     )
+
+
+def _start_watch_reader_thread(
+    stream: Any,
+    batch_queue: "queue.Queue[Optional[List[TrainPosition]]]",
+    stop_event: threading.Event,
+) -> threading.Thread:
+    """Spawn background daemon thread reading telemetry batches for run_watch_mode."""
+
+    def _watch_stream_reader() -> None:
+        try:
+            for incoming_batch in stream:
+                if stop_event.is_set():
+                    break
+                try:
+                    batch_queue.put(list(incoming_batch), timeout=0.5)
+                except queue.Full:
+                    pass
+        except (
+            RailwayAPIError,
+            urllib.error.URLError,
+            http.client.HTTPException,
+            TimeoutError,
+            OSError,
+        ) as exc:
+            logger.warning("Watch stream reader terminated: %s", exc)
+        finally:
+            try:
+                batch_queue.put(None, timeout=0.5)
+            except queue.Full:
+                pass
+
+    reader_thread = threading.Thread(
+        target=_watch_stream_reader,
+        name="railmon-watch-reader",
+        daemon=True,
+    )
+    reader_thread.start()
+    return reader_thread
+
+
+def run_watch_mode(args: argparse.Namespace) -> int:
+    """Execute the headless or interactive train watchdog alerting daemon (railmon watch).
+
+    Args:
+        args: Parsed CLI namespace arguments.
+
+    Returns:
+        Exit code: 0 on clean exit, 1 on error.
+    """
+    from railmon.alerts import WatchTriggerType, WatchdogEvaluator, format_watch_ticker
+
+    train_num = getattr(args, "train_number", "").strip()
+    if not train_num:
+        sys.stderr.write("Error: Missing required argument: train_number\n")
+        return 1
+
+    output_json = bool(getattr(args, "json", False))
+    headless = bool(getattr(args, "headless", False) or getattr(args, "daemon", False))
+    demo = bool(getattr(args, "demo", False))
+    is_ascii = bool(getattr(args, "ascii", False))
+
+    config = _build_watch_config(args, train_num)
+    notify_eta = config.notify_eta_minutes
 
     evaluator = WatchdogEvaluator(config)
 
@@ -769,29 +805,7 @@ def run_watch_mode(args: argparse.Namespace) -> int:
         matching_pos: Optional[TrainPosition] = None
         batch_queue: queue.Queue[Optional[List[TrainPosition]]] = queue.Queue(maxsize=32)
 
-        def _watch_stream_reader() -> None:
-            try:
-                for incoming_batch in stream:
-                    if stop_event.is_set():
-                        break
-                    try:
-                        batch_queue.put(list(incoming_batch), timeout=0.5)
-                    except queue.Full:
-                        pass
-            except (RailwayAPIError, urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
-                logger.warning("Watch stream reader terminated: %s", exc)
-            finally:
-                try:
-                    batch_queue.put(None, timeout=0.5)
-                except queue.Full:
-                    pass
-
-        reader_thread = threading.Thread(
-            target=_watch_stream_reader,
-            name="railmon-watch-reader",
-            daemon=True,
-        )
-        reader_thread.start()
+        reader_thread = _start_watch_reader_thread(stream, batch_queue, stop_event)
 
         try:
             from railmon.alerts import matches_train_number

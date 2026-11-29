@@ -648,6 +648,58 @@ def _handle_history_bottlenecks_action(repo: Any, args: argparse.Namespace) -> N
         print(format_bottlenecks_table(report, use_ascii=use_ascii))
 
 
+def _handle_history_export_action(repo: Any, args: argparse.Namespace) -> int:
+    """Handle 'railmon history export' sub-action (GeoJSON or CSV)."""
+    from railmon.storage.repository import validate_export_path
+
+    fmt = getattr(args, "format", "geojson").lower()
+    if fmt == "geojson":
+        data = repo.export_trip_geojson(
+            train_number=args.train_number,
+            start_time=args.start,
+            end_time=args.end,
+            feature_type=args.feature_type,
+        )
+        out_str = json.dumps(data, indent=2, ensure_ascii=False)
+        if args.out:
+            try:
+                clean_out = validate_export_path(args.out)
+            except (ValueError, PermissionError) as err:
+                print(f"[Error] Invalid export path: {err}", file=sys.stderr)
+                return 1
+            with open(clean_out, "w", encoding="utf-8") as f:
+                f.write(out_str)
+            count = len(data.get("features", []))
+            print(f"Exported GeoJSON ({count} features) to {clean_out}")
+        else:
+            print(out_str)
+    elif fmt == "csv":
+        csv_params = {
+            "train_number": args.train_number,
+            "start_time": args.start,
+            "end_time": args.end,
+        }
+        if args.out:
+            try:
+                clean_out = validate_export_path(args.out)
+            except (ValueError, PermissionError) as err:
+                print(f"[Error] Invalid export path: {err}", file=sys.stderr)
+                return 1
+            count = repo.export_csv(
+                query_type="telemetry",
+                target=clean_out,
+                params=csv_params,
+            )
+            print(f"Exported {count} CSV records to {clean_out}")
+        else:
+            repo.export_csv(
+                query_type="telemetry",
+                target=sys.stdout,
+                params=csv_params,
+            )
+    return 0
+
+
 def run_history_mode(args: argparse.Namespace) -> int:
     """Query, inspect, and export historical telemetry from SQLite.
 
@@ -744,54 +796,9 @@ def run_history_mode(args: argparse.Namespace) -> int:
             print(format_sessions_table(sessions))
 
         elif action == "export":
-            fmt = getattr(args, "format", "geojson").lower()
-            if fmt == "geojson":
-                data = repo.export_trip_geojson(
-                    train_number=args.train_number,
-                    start_time=args.start,
-                    end_time=args.end,
-                    feature_type=args.feature_type,
-                )
-                out_str = json.dumps(data, indent=2, ensure_ascii=False)
-                if args.out:
-                    try:
-                        clean_out = validate_export_path(args.out)
-                    except (ValueError, PermissionError) as err:
-                        print(f"[Error] Invalid export path: {err}", file=sys.stderr)
-                        return 1
-                    with open(clean_out, "w", encoding="utf-8") as f:
-                        f.write(out_str)
-                    count = len(data.get("features", []))
-                    print(f"Exported GeoJSON ({count} features) to {clean_out}")
-                else:
-                    print(out_str)
-            elif fmt == "csv":
-                if args.out:
-                    try:
-                        clean_out = validate_export_path(args.out)
-                    except (ValueError, PermissionError) as err:
-                        print(f"[Error] Invalid export path: {err}", file=sys.stderr)
-                        return 1
-                    count = repo.export_csv(
-                        query_type="telemetry",
-                        target=clean_out,
-                        params={
-                            "train_number": args.train_number,
-                            "start_time": args.start,
-                            "end_time": args.end,
-                        },
-                    )
-                    print(f"Exported {count} CSV records to {clean_out}")
-                else:
-                    repo.export_csv(
-                        query_type="telemetry",
-                        target=sys.stdout,
-                        params={
-                            "train_number": args.train_number,
-                            "start_time": args.start,
-                            "end_time": args.end,
-                        },
-                    )
+            rc = _handle_history_export_action(repo, args)
+            if rc != 0:
+                return rc
 
         elif action == "archive":
             from datetime import datetime, timedelta, timezone

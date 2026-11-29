@@ -9,6 +9,8 @@ tui.stream_worker, and tui.theme without triggering an eager curses import.
 import importlib
 from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Tuple
 
+from railmon.domain._deprecation import warn_legacy_shim
+
 if TYPE_CHECKING:
     from tui.app import TUIApp, run_tui
     from tui.geo import (
@@ -229,3 +231,6 @@ def __getattr__(name: str) -> Any:
 def __dir__() -> List[str]:
     """Return sorted module attributes including lazily exported public symbols."""
     return sorted(set(globals().keys()) | set(__all__) | set(_LAZY_SUBMODULES))
+
+
+warn_legacy_shim("tui", "railmon.tui")

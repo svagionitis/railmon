@@ -2,6 +2,7 @@
 
 from typing import Dict
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.alerts import (
     _DARWIN_NOTIFICATION_SCRIPT,
     _MAX_NOTIFICATION_BODY_LEN,
@@ -93,3 +94,5 @@ __all__ = [
     "parse_notify_minutes",
     "resolve_destination_station",
 ]
+
+warn_legacy_shim("railmon_watchdog", "railmon.alerts")

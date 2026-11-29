@@ -1,5 +1,6 @@
 """Backwards-compatible shim re-exporting railmon.http.web."""
 
+from railmon.domain._deprecation import warn_legacy_shim
 from railmon.http.web import (
     List,
     GeoAssetCache,
@@ -41,3 +42,5 @@ __all__ = [
     "__version__",
     "__author__",
 ]
+
+warn_legacy_shim("server", "railmon.http.web")

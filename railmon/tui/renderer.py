@@ -1007,6 +1007,45 @@ def _append_ghost_board_entries(
         )
 
 
+def _matches_station_endpoint(
+    pos: Any,
+    station: StationNode,
+    stn_norm_el: str,
+    stn_norm_en: str,
+    resolve_station_fn: Callable[[Optional[str]], Optional[StationNode]],
+) -> bool:
+    """Return True if a train's next_station, origin, or destination matches station."""
+    for endpoint_name in (pos.next_station, pos.origin, pos.destination):
+        if not endpoint_name:
+            continue
+        resolved = resolve_station_fn(endpoint_name)
+        if resolved is not None and resolved.id == station.id:
+            return True
+        norm_ep = normalize_station_key(endpoint_name)
+        if norm_ep and (
+            (stn_norm_el and stn_norm_el in norm_ep)
+            or (stn_norm_en and stn_norm_en in norm_ep)
+        ):
+            return True
+    return False
+
+
+def _format_board_eta(d_km: float, spd: float) -> str:
+    """Format compact kinematic ETA label for station departure board entries."""
+    if d_km < 0.25 and spd < 5.0:
+        return "AT"
+    if spd < 5.0:
+        return "--"
+    eta_min = int(round((d_km / spd) * 60.0))
+    if d_km < 0.1 or eta_min <= 0:
+        return "<1m"
+    if eta_min >= 120:
+        hours = eta_min // 60
+        mins = eta_min % 60
+        return f"~{hours}h{mins:02d}" if mins > 0 else f"~{hours}h"
+    return f"~{eta_min}m"
+
+
 def compute_station_board_entries(
     station: StationNode,
     trains: Sequence[TrainRecord],
@@ -1046,21 +1085,9 @@ def compute_station_board_entries(
         d_km = haversine_distance_km(train_pt, station.point)
 
         # Check if next_station, origin, or destination matches this station
-        is_matched_route = False
-        for endpoint_name in (pos.next_station, pos.origin, pos.destination):
-            if not endpoint_name:
-                continue
-            resolved = resolve_station_fn(endpoint_name)
-            if resolved is not None and resolved.id == station.id:
-                is_matched_route = True
-                break
-            norm_ep = normalize_station_key(endpoint_name)
-            if norm_ep and (
-                (stn_norm_el and stn_norm_el in norm_ep)
-                or (stn_norm_en and stn_norm_en in norm_ep)
-            ):
-                is_matched_route = True
-                break
+        is_matched_route = _matches_station_endpoint(
+            pos, station, stn_norm_el, stn_norm_en, resolve_station_fn
+        )
 
         if d_km > proximity_radius_km and not is_matched_route:
             continue
@@ -1078,26 +1105,10 @@ def compute_station_board_entries(
             direction = COMPASS_POINTS_16[idx]
 
         # 2. Compact distance string
-        if d_km < 100.0:
-            dist_str = f"{d_km:.1f}km"
-        else:
-            dist_str = f"{int(round(d_km))}km"
+        dist_str = f"{d_km:.1f}km" if d_km < 100.0 else f"{int(round(d_km))}km"
 
         # 3. Kinematic ETA string
-        if d_km < 0.25 and spd < 5.0:
-            eta_str = "AT"
-        elif spd >= 5.0:
-            eta_min = int(round((d_km / spd) * 60.0))
-            if d_km < 0.1 or eta_min <= 0:
-                eta_str = "<1m"
-            elif eta_min >= 120:
-                hours = eta_min // 60
-                mins = eta_min % 60
-                eta_str = f"~{hours}h{mins:02d}" if mins > 0 else f"~{hours}h"
-            else:
-                eta_str = f"~{eta_min}m"
-        else:
-            eta_str = "--"
+        eta_str = _format_board_eta(d_km, spd)
 
         # 4. Delay string
         dly_val = float(pos.delay) if (pos.delay is not None and math.isfinite(pos.delay)) else 0.0
@@ -2006,6 +2017,68 @@ class TUIRenderer:
         row_attr = select_attr if is_selected else ghost_attr
         safe_addstr(win, row_y, 1, row_line, row_attr, max_w=max_x - 2, ascii_mode=self.ascii_mode)
 
+    def _draw_window_border(self, win: Any) -> None:
+        """Draw standard or ASCII-safe box border around a curses subwindow."""
+        try:
+            if self.ascii_mode:
+                win.border(ord("|"), ord("|"), ord("-"), ord("-"), ord("+"), ord("+"), ord("+"), ord("+"))
+            else:
+                win.box()
+        except curses.error:
+            pass
+
+    def _render_live_roster_row(
+        self,
+        win: Any,
+        row_y: int,
+        item_idx: int,
+        record: TrainRecord,
+        snapshot: StateSnapshot,
+        is_selected: bool,
+        select_attr: int,
+        max_x: int,
+    ) -> None:
+        """Render a single live train entry row inside the roster pane."""
+        pos = record.position
+        watched_ids = getattr(snapshot, "watched_train_ids", ())
+        pos_id_norm = str(pos.id or "").strip().upper()
+        pos_num_norm = str(pos.train_number or "").strip().upper()
+        is_watched = bool(pos_id_norm in watched_ids or pos_num_norm in watched_ids)
+
+        cursor_mark = ">" if is_selected else " "
+        watch_mark = ("*" if self.ascii_mode else "●") if is_watched else " "
+        seq_num = f"{item_idx + 1:2d}"
+
+        dup_set = getattr(snapshot, "duplicate_train_numbers", frozenset())
+        is_dup = bool(pos.train_number and pos.train_number in dup_set)
+        train_label = format_disambiguated_train_label(
+            train_number=pos.train_number,
+            locomotive_number=pos.locomotive_number,
+            train_id=pos.id,
+            is_duplicate=is_dup,
+            ascii_mode=self.ascii_mode,
+            max_len=8,
+        )
+        train_num = f"{train_label:<8}"
+        t_type = self._format_roster_type(pos.train_type)
+
+        spd = int(round(pos.speed or 0))
+        overspeed_ids = getattr(snapshot, "overspeed_train_ids", ())
+        is_overspeed = pos.id in overspeed_ids
+        spd_mark = ("!" if not self.ascii_mode else "*") if is_overspeed else " "
+        spd_str = f"{spd_mark}{spd:<3d}" if is_overspeed else f"{spd:4d}"
+
+        dly = int(round(pos.delay or 0))
+        dly_str = f"+{dly}m" if dly > 0 else (f"{dly}m" if dly < 0 else " 0m")
+        if len(dly_str) > 4:
+            dly_str = dly_str[:4]
+        dly_str = f"{dly_str:>4}"
+
+        st_code, pair = self._resolve_roster_status_and_pair(record, is_overspeed)
+        row_line = f"{cursor_mark}{watch_mark}{seq_num} {train_num} {t_type:<2} {spd_str:>4} {dly_str} {st_code}"
+        row_attr = select_attr if is_selected else safe_color_pair(pair, curses.A_NORMAL)
+        safe_addstr(win, row_y, 1, row_line, row_attr, max_w=max_x - 2, ascii_mode=self.ascii_mode)
+
     def render_roster(
         self,
         win: Any,
@@ -2026,13 +2099,7 @@ class TUIRenderer:
         header_attr = safe_color_pair(PAIR_HEADER, curses.A_BOLD) | curses.A_BOLD
         select_attr = safe_color_pair(PAIR_ROSTER_SELECT, curses.A_REVERSE) | curses.A_BOLD
 
-        try:
-            if self.ascii_mode:
-                win.border(ord('|'), ord('|'), ord('-'), ord('-'), ord('+'), ord('+'), ord('+'), ord('+'))
-            else:
-                win.box()
-        except curses.error:
-            pass
+        self._draw_window_border(win)
 
         live_count = len(snapshot.filtered_trains)
         ghosts = getattr(snapshot, "filtered_ghosts", ())
@@ -2081,47 +2148,69 @@ class TUIRenderer:
                 )
                 continue
 
-            record = snapshot.filtered_trains[item_idx]
-            pos = record.position
-
-            watched_ids = getattr(snapshot, "watched_train_ids", ())
-            pos_id_norm = str(pos.id or "").strip().upper()
-            pos_num_norm = str(pos.train_number or "").strip().upper()
-            is_watched = bool(pos_id_norm in watched_ids or pos_num_norm in watched_ids)
-
-            cursor_mark = ">" if is_selected else " "
-            watch_mark = ("*" if self.ascii_mode else "●") if is_watched else " "
-            seq_num = f"{item_idx + 1:2d}"
-
-            dup_set = getattr(snapshot, "duplicate_train_numbers", frozenset())
-            is_dup = bool(pos.train_number and pos.train_number in dup_set)
-            train_label = format_disambiguated_train_label(
-                train_number=pos.train_number,
-                locomotive_number=pos.locomotive_number,
-                train_id=pos.id,
-                is_duplicate=is_dup,
-                ascii_mode=self.ascii_mode,
-                max_len=8,
+            self._render_live_roster_row(
+                win=win,
+                row_y=2 + r_idx,
+                item_idx=item_idx,
+                record=snapshot.filtered_trains[item_idx],
+                snapshot=snapshot,
+                is_selected=is_selected,
+                select_attr=select_attr,
+                max_x=max_x,
             )
-            train_num = f"{train_label:<8}"
-            t_type = self._format_roster_type(pos.train_type)
 
-            spd = int(round(pos.speed or 0))
-            overspeed_ids = getattr(snapshot, "overspeed_train_ids", ())
-            is_overspeed = pos.id in overspeed_ids
-            spd_mark = ("!" if not self.ascii_mode else "*") if is_overspeed else " "
-            spd_str = f"{spd_mark}{spd:<3d}" if is_overspeed else f"{spd:4d}"
+    def _render_station_board_rows(
+        self,
+        win: Any,
+        entries: Sequence[StationBoardEntry],
+        rows_start_y: int,
+        inner_h: int,
+        max_x: int,
+        col_x: int,
+        compact_cols: bool,
+        select_attr: int,
+        dim_attr: int,
+    ) -> None:
+        """Render approaching/at-station entries inside the station inspector."""
+        if not entries:
+            safe_addstr(
+                win,
+                rows_start_y,
+                col_x,
+                "No trains within 80km.",
+                dim_attr,
+                max_w=max_x - col_x - 1,
+                ascii_mode=self.ascii_mode,
+            )
+            return
 
-            dly = int(round(pos.delay or 0))
-            dly_str = f"+{dly}m" if dly > 0 else (f"{dly}m" if dly < 0 else " 0m")
-            if len(dly_str) > 4:
-                dly_str = dly_str[:4]
-            dly_str = f"{dly_str:>4}"
-
-            st_code, pair = self._resolve_roster_status_and_pair(record, is_overspeed)
-            row_line = f"{cursor_mark}{watch_mark}{seq_num} {train_num} {t_type:<2} {spd_str:>4} {dly_str} {st_code}"
-            row_attr = select_attr if is_selected else safe_color_pair(pair, curses.A_NORMAL)
-            safe_addstr(win, 2 + r_idx, 1, row_line, row_attr, max_w=max_x - 2, ascii_mode=self.ascii_mode)
+        max_rows = max(0, (inner_h - rows_start_y) + 1)
+        for idx, entry in enumerate(entries[:max_rows]):
+            y = rows_start_y + idx
+            if compact_cols:
+                row_text = (
+                    f"{entry.train_number[:5]:<5} {entry.direction:<3} "
+                    f"{entry.dist_str:<6} {entry.eta_str:<4} {entry.delay_str:>4}"
+                )
+            else:
+                row_text = (
+                    f"{entry.train_number[:5]:<6} {entry.direction:<3}  "
+                    f"{entry.dist_str:<6} {entry.eta_str:<5} {entry.delay_str:>3}"
+                )
+            row_attr = (
+                select_attr
+                if entry.is_selected
+                else safe_color_pair(entry.color_pair, curses.A_NORMAL)
+            )
+            safe_addstr(
+                win,
+                y,
+                col_x,
+                row_text,
+                row_attr,
+                max_w=max_x - col_x - 1,
+                ascii_mode=self.ascii_mode,
+            )
 
     def render_station_inspector(
         self,
@@ -2145,13 +2234,7 @@ class TUIRenderer:
         dim_attr = safe_color_pair(PAIR_DEFAULT, curses.A_NORMAL) | curses.A_DIM
         select_attr = safe_color_pair(PAIR_ROSTER_SELECT, curses.A_REVERSE) | curses.A_BOLD
 
-        try:
-            if self.ascii_mode:
-                win.border(ord('|'), ord('|'), ord('-'), ord('-'), ord('+'), ord('+'), ord('+'), ord('+'))
-            else:
-                win.box()
-        except curses.error:
-            pass
+        self._draw_window_border(win)
 
         station = self.resolve_station(getattr(snapshot, "selected_station_id", None))
         if station is None:
@@ -2221,33 +2304,17 @@ class TUIRenderer:
         if rows_start_y > inner_h:
             return
 
-        if not entries:
-            safe_addstr(
-                win,
-                rows_start_y,
-                col_x,
-                "No trains within 80km.",
-                dim_attr,
-                max_w=max_x - col_x - 1,
-                ascii_mode=self.ascii_mode,
-            )
-            return
-
-        max_rows = max(0, (inner_h - rows_start_y) + 1)
-        for idx, entry in enumerate(entries[:max_rows]):
-            y = rows_start_y + idx
-            if compact_cols:
-                row_text = (
-                    f"{entry.train_number[:5]:<5} {entry.direction:<3} "
-                    f"{entry.dist_str:<6} {entry.eta_str:<4} {entry.delay_str:>4}"
-                )
-            else:
-                row_text = (
-                    f"{entry.train_number[:5]:<6} {entry.direction:<3}  "
-                    f"{entry.dist_str:<6} {entry.eta_str:<5} {entry.delay_str:>3}"
-                )
-            row_attr = select_attr if entry.is_selected else safe_color_pair(entry.color_pair, curses.A_NORMAL)
-            safe_addstr(win, y, col_x, row_text, row_attr, max_w=max_x - col_x - 1, ascii_mode=self.ascii_mode)
+        self._render_station_board_rows(
+            win=win,
+            entries=entries,
+            rows_start_y=rows_start_y,
+            inner_h=inner_h,
+            max_x=max_x,
+            col_x=col_x,
+            compact_cols=compact_cols,
+            select_attr=select_attr,
+            dim_attr=dim_attr,
+        )
 
     @staticmethod
     def _format_inspector_speed(
@@ -2465,6 +2532,31 @@ class TUIRenderer:
                 ascii_mode=self.ascii_mode,
             )
 
+    def _insert_conflict_rows(
+        self, rows: List[Tuple[str, str, int]], record: TrainRecord
+    ) -> None:
+        """Insert active conflict and TTC rows into the train inspector table."""
+        conflict = getattr(record, "active_conflict", None)
+        if conflict is None:
+            return
+        c_mark = "!" if self.ascii_mode else "⚠"
+        if conflict.severity == ConflictSeverity.CRITICAL:
+            c_display = f"[{c_mark} CRITICAL] {conflict.conflict_type.value}: {conflict.train_number_2} ({conflict.distance_km:.1f}km)"
+            c_attr = safe_color_pair(PAIR_TRAIN_ALERT, curses.A_BOLD) | curses.A_BOLD
+        elif conflict.severity == ConflictSeverity.WARNING:
+            c_display = f"[{c_mark} WARNING] {conflict.conflict_type.value}: {conflict.train_number_2} ({conflict.distance_km:.1f}km)"
+            c_attr = safe_color_pair(PAIR_TRAIN_WARN, curses.A_BOLD) | curses.A_BOLD
+        else:
+            tag = "MEET" if conflict.conflict_type == ConflictType.STATION_MEET else "ADVISORY"
+            c_display = f"[{tag}] {conflict.description}"
+            if len(c_display) > 52:
+                c_display = f"[{tag}] {conflict.station_proximity_name or conflict.conflict_type.value} ({conflict.distance_km:.2f}km)"
+            c_attr = safe_color_pair(PAIR_TRAIN_PROAST, curses.A_NORMAL)
+        rows.insert(3, ("Conflict:", c_display, c_attr))
+        if conflict.time_to_collision_sec is not None:
+            ttc_display = f"~{int(conflict.time_to_collision_sec)}s (Rel: {conflict.closing_speed_kmh:.0f} km/h)"
+            rows.insert(4, ("TTC / Rel:", ttc_display, c_attr))
+
     def render_inspector(
         self,
         win: Any,
@@ -2493,13 +2585,7 @@ class TUIRenderer:
         val_attr = safe_color_pair(PAIR_DEFAULT, curses.A_NORMAL)
         dim_attr = safe_color_pair(PAIR_DEFAULT, curses.A_NORMAL) | curses.A_DIM
 
-        try:
-            if self.ascii_mode:
-                win.border(ord('|'), ord('|'), ord('-'), ord('-'), ord('+'), ord('+'), ord('+'), ord('+'))
-            else:
-                win.box()
-        except curses.error:
-            pass
+        self._draw_window_border(win)
 
         record = snapshot.selected_train
         selected_ghost = getattr(snapshot, "selected_ghost", None)
@@ -2593,25 +2679,7 @@ class TUIRenderer:
             consist_desc = f"Coupled Unit ({loco_str})" if pos.locomotive_number else "Duplicate Session"
             rows.insert(1, ("Consist:", consist_desc, val_attr))
 
-        conflict = getattr(record, "active_conflict", None)
-        if conflict is not None:
-            c_mark = "!" if self.ascii_mode else "⚠"
-            if conflict.severity == ConflictSeverity.CRITICAL:
-                c_display = f"[{c_mark} CRITICAL] {conflict.conflict_type.value}: {conflict.train_number_2} ({conflict.distance_km:.1f}km)"
-                c_attr = safe_color_pair(PAIR_TRAIN_ALERT, curses.A_BOLD) | curses.A_BOLD
-            elif conflict.severity == ConflictSeverity.WARNING:
-                c_display = f"[{c_mark} WARNING] {conflict.conflict_type.value}: {conflict.train_number_2} ({conflict.distance_km:.1f}km)"
-                c_attr = safe_color_pair(PAIR_TRAIN_WARN, curses.A_BOLD) | curses.A_BOLD
-            else:
-                tag = "MEET" if conflict.conflict_type == ConflictType.STATION_MEET else "ADVISORY"
-                c_display = f"[{tag}] {conflict.description}"
-                if len(c_display) > 52:
-                    c_display = f"[{tag}] {conflict.station_proximity_name or conflict.conflict_type.value} ({conflict.distance_km:.2f}km)"
-                c_attr = safe_color_pair(PAIR_TRAIN_PROAST, curses.A_NORMAL)
-            rows.insert(3, ("Conflict:", c_display, c_attr))
-            if conflict.time_to_collision_sec is not None:
-                ttc_display = f"~{int(conflict.time_to_collision_sec)}s (Rel: {conflict.closing_speed_kmh:.0f} km/h)"
-                rows.insert(4, ("TTC / Rel:", ttc_display, c_attr))
+        self._insert_conflict_rows(rows, record)
 
         inner_h = max_y - 2
         for r_idx, (label, value, attr) in enumerate(rows):
@@ -3137,6 +3205,39 @@ class TUIRenderer:
         footer_txt = f" [Esc / i] Close    {scroll_info} "[: box_w - 4]
         safe_addstr(win, start_y + box_h - 2, start_x + 2, footer_txt, footer_attr, ascii_mode=self.ascii_mode)
 
+    @staticmethod
+    def _normalize_render_flags(
+        input_mode: Any,
+        help_overlay: Any,
+        playback_state: Any,
+        search_mode: Optional[bool],
+        show_help: Optional[bool],
+        paused: Optional[bool],
+    ) -> Tuple[InputMode, HelpOverlay, PlaybackState]:
+        """Coerce legacy boolean render_all flags to explicit enum values."""
+        if search_mode is not None:
+            norm_input = InputMode.SEARCH if search_mode else InputMode.NORMAL
+        elif isinstance(input_mode, bool):
+            norm_input = InputMode.SEARCH if input_mode else InputMode.NORMAL
+        else:
+            norm_input = input_mode
+
+        if show_help is not None:
+            norm_help = HelpOverlay.VISIBLE if show_help else HelpOverlay.HIDDEN
+        elif isinstance(help_overlay, bool):
+            norm_help = HelpOverlay.VISIBLE if help_overlay else HelpOverlay.HIDDEN
+        else:
+            norm_help = help_overlay
+
+        if paused is not None:
+            norm_play = PlaybackState.PAUSED if paused else PlaybackState.RUNNING
+        elif isinstance(playback_state, bool):
+            norm_play = PlaybackState.PAUSED if playback_state else PlaybackState.RUNNING
+        else:
+            norm_play = playback_state
+
+        return norm_input, norm_help, norm_play
+
     def render_all(
         self,
         windows: Dict[str, Any],
@@ -3178,20 +3279,9 @@ class TUIRenderer:
             show_help: Legacy boolean flag for help dialog visibility.
             paused: Legacy boolean flag for paused ingestion state.
         """
-        if search_mode is not None:
-            input_mode = InputMode.SEARCH if search_mode else InputMode.NORMAL
-        elif isinstance(input_mode, bool):
-            input_mode = InputMode.SEARCH if input_mode else InputMode.NORMAL
-
-        if show_help is not None:
-            help_overlay = HelpOverlay.VISIBLE if show_help else HelpOverlay.HIDDEN
-        elif isinstance(help_overlay, bool):
-            help_overlay = HelpOverlay.VISIBLE if help_overlay else HelpOverlay.HIDDEN
-
-        if paused is not None:
-            playback_state = PlaybackState.PAUSED if paused else PlaybackState.RUNNING
-        elif isinstance(playback_state, bool):
-            playback_state = PlaybackState.PAUSED if playback_state else PlaybackState.RUNNING
+        input_mode, help_overlay, playback_state = self._normalize_render_flags(
+            input_mode, help_overlay, playback_state, search_mode, show_help, paused
+        )
 
         if not geometry.is_valid:
             if "root" in windows:

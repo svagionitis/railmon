@@ -186,6 +186,42 @@ def _resolve_station_candidate(
     return None, None
 
 
+def _build_dwell_assessment(
+    nearest_stn: Any,
+    stn_dist: Optional[float],
+    elapsed: float,
+    spd: float,
+    ref_now: float,
+    last_moved_time: float,
+    station_dwell_start: Optional[float],
+) -> Tuple[SensorHealthAssessment, float]:
+    """Construct a STATION_DWELL SensorHealthAssessment and updated dwell start."""
+    stn_name = getattr(
+        nearest_stn,
+        "name_en",
+        getattr(nearest_stn, "name_el", getattr(nearest_stn, "id", "Station")),
+    )
+    new_dwell_start = station_dwell_start if station_dwell_start is not None else ref_now
+    dwell_sec = max(0.0, ref_now - new_dwell_start)
+    mins = int(elapsed // 60)
+    secs = int(elapsed % 60)
+    age_label = f"{mins}m {secs}s" if mins > 0 else f"{int(elapsed)}s"
+    assessment = SensorHealthAssessment(
+        state=SensorHealthState.STATION_DWELL,
+        elapsed_sec=elapsed,
+        static_duration_sec=max(0.0, ref_now - last_moved_time),
+        displacement_m=0.0,
+        current_speed_kmh=spd,
+        nearest_station=stn_name,
+        station_distance_m=stn_dist,
+        dwell_duration_sec=dwell_sec,
+        is_alert=False,
+        short_code="DWL",
+        description=f"STATION DWELL [IDLE] ({stn_name}, {age_label} silent)",
+    )
+    return assessment, new_dwell_start
+
+
 def evaluate_sensor_health(
     point: GeoPoint,
     current_speed: Optional[float],
@@ -261,30 +297,14 @@ def evaluate_sensor_health(
         spd <= 5.0 or station_dwell_start is not None
     )
     if is_dwelling and elapsed >= telemetry_drop_threshold_sec:
-        stn_name = getattr(
-            nearest_stn,
-            "name_en",
-            getattr(nearest_stn, "name_el", getattr(nearest_stn, "id", "Station")),
-        )
-        new_dwell_start = (
-            station_dwell_start if station_dwell_start is not None else ref_now
-        )
-        dwell_sec = max(0.0, ref_now - new_dwell_start)
-        mins = int(elapsed // 60)
-        secs = int(elapsed % 60)
-        age_label = f"{mins}m {secs}s" if mins > 0 else f"{int(elapsed)}s"
-        assessment = SensorHealthAssessment(
-            state=SensorHealthState.STATION_DWELL,
-            elapsed_sec=elapsed,
-            static_duration_sec=max(0.0, ref_now - last_moved_time),
-            displacement_m=0.0,
-            current_speed_kmh=spd,
-            nearest_station=stn_name,
-            station_distance_m=stn_dist,
-            dwell_duration_sec=dwell_sec,
-            is_alert=False,
-            short_code="DWL",
-            description=f"STATION DWELL [IDLE] ({stn_name}, {age_label} silent)",
+        assessment, new_dwell_start = _build_dwell_assessment(
+            nearest_stn=nearest_stn,
+            stn_dist=stn_dist,
+            elapsed=elapsed,
+            spd=spd,
+            ref_now=ref_now,
+            last_moved_time=last_moved_time,
+            station_dwell_start=station_dwell_start,
         )
         return assessment, last_moved_pt, last_moved_time, new_dwell_start
 
