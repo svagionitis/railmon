@@ -193,6 +193,7 @@ SPA_HTML_TEMPLATE = """<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>RAILMON | Hellenic Railways Real-Time Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <link rel="stylesheet" href="/static/shell.css"/>
   <style>
     :root {
       --bg-dark: #0a0e17;
@@ -786,6 +787,19 @@ SPA_HTML_TEMPLATE = """<!DOCTYPE html>
     </div>
   </header>
 
+  <!-- Unified 6-View Control Center Navigation Rail (F-8.4 Phase 2) -->
+  <nav id="railmon-nav" class="railmon-nav" aria-label="Dashboard Views">
+    <button type="button" class="railmon-nav-btn is-active" data-route="map" aria-current="page">1. Live Map</button>
+    <button type="button" class="railmon-nav-btn" data-route="fleet">2. Fleet</button>
+    <button type="button" class="railmon-nav-btn" data-route="stations">3. Stations</button>
+    <button type="button" class="railmon-nav-btn" data-route="safety">4. Safety <span id="nav-badge-safety" class="railmon-nav-badge" hidden>0</span></button>
+    <button type="button" class="railmon-nav-btn" data-route="analytics">5. Analytics</button>
+    <button type="button" class="railmon-nav-btn" data-route="ops">6. Ops &amp; Feeds</button>
+    <span class="railmon-nav-spacer"></span>
+    <span id="railmon-athens-clock" class="railmon-clock-badge">--:--:-- EET</span>
+    <button id="railmon-theme-toggle" type="button" class="railmon-theme-btn">Theme: dark</button>
+  </nav>
+
   <!-- Main View Area (Map + Floating Alerts + Sidebar) -->
   <div class="main-container">
     <div id="conflictBanner" class="conflict-banner">
@@ -819,6 +833,23 @@ SPA_HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
     </aside>
   </div>
+
+  <!-- F-8.4 Multi-View Panels (Mounted by router.js) -->
+  <section id="view-fleet" class="view-panel" data-view="fleet" hidden>
+    <div class="shell-placeholder-card"><h2>Fleet Roster</h2><p>Live train &amp; scheduled ghost fleet table mount slot.</p></div>
+  </section>
+  <section id="view-stations" class="view-panel" data-view="stations" hidden>
+    <div class="shell-placeholder-card"><h2>Station Departure &amp; Proximity Boards</h2><p>Interactive station board mount slot backed by /api/stations/&lt;id&gt;/board.</p></div>
+  </section>
+  <section id="view-safety" class="view-panel" data-view="safety" hidden>
+    <div class="shell-placeholder-card"><h2>Safety &amp; Watchdogs Center</h2><p>Track conflicts, sensor health, and speed enforcement mount slot.</p></div>
+  </section>
+  <section id="view-analytics" class="view-panel" data-view="analytics" hidden>
+    <div class="shell-placeholder-card"><h2>Historical Analytics &amp; Exports</h2><p>SQLite punctuality, dwell, bottlenecks, segment transit, and GeoJSON/CSV export mount slot.</p></div>
+  </section>
+  <section id="view-ops" class="view-panel" data-view="ops" hidden>
+    <div class="shell-placeholder-card"><h2>Operational Observability &amp; Feeds</h2><p>Daemon health, OpenMetrics summary, and GTFS-Realtime v2.0 feed explorer mount slot.</p></div>
+  </section>
 
   <!-- Bottom Operational Status Bar -->
   <footer>
@@ -1644,6 +1675,10 @@ SPA_HTML_TEMPLATE = """<!DOCTYPE html>
     }
     bindStaticEventHandlers();
   </script>
+  <script src="/static/dom_utils.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/store.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/router.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/shell.js" defer__SCRIPT_NONCE_ATTR__></script>
 </body>
 </html>"""
 

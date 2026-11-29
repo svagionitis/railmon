@@ -1,0 +1,177 @@
+/* Railmon F-8.4 Unified Control Center — Phase 2 Modular Shell Styles */
+
+:root[data-theme="dark"],
+:root {
+  --shell-nav-bg: #0f172a;
+  --shell-nav-border: #1e293b;
+  --shell-nav-text: #94a3b8;
+  --shell-nav-active-bg: #1e3a5f;
+  --shell-nav-active-text: #38bdf8;
+  --shell-panel-bg: #0b1120;
+  --shell-card-bg: #111c32;
+  --shell-card-border: #1e293b;
+  --shell-text: #f1f5f9;
+  --shell-muted: #94a3b8;
+  --shell-accent: #38bdf8;
+  --shell-warn: #f59e0b;
+  --shell-danger: #ef4444;
+  --shell-ok: #22c55e;
+}
+
+:root[data-theme="light"] {
+  --shell-nav-bg: #f8fafc;
+  --shell-nav-border: #cbd5e1;
+  --shell-nav-text: #475569;
+  --shell-nav-active-bg: #dbeafe;
+  --shell-nav-active-text: #1d4ed8;
+  --shell-panel-bg: #f1f5f9;
+  --shell-card-bg: #ffffff;
+  --shell-card-border: #cbd5e1;
+  --shell-text: #0f172a;
+  --shell-muted: #475569;
+  --shell-accent: #2563eb;
+  --shell-warn: #d97706;
+  --shell-danger: #dc2626;
+  --shell-ok: #16a34a;
+}
+
+:root[data-theme="high-contrast"] {
+  --shell-nav-bg: #000000;
+  --shell-nav-border: #facc15;
+  --shell-nav-text: #ffffff;
+  --shell-nav-active-bg: #facc15;
+  --shell-nav-active-text: #000000;
+  --shell-panel-bg: #000000;
+  --shell-card-bg: #0a0a0a;
+  --shell-card-border: #facc15;
+  --shell-text: #ffffff;
+  --shell-muted: #e2e8f0;
+  --shell-accent: #facc15;
+  --shell-warn: #fb923c;
+  --shell-danger: #ff4d4f;
+  --shell-ok: #4ade80;
+}
+
+.railmon-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--shell-nav-bg);
+  border-bottom: 1px solid var(--shell-nav-border);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.railmon-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--shell-nav-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.railmon-nav-btn:hover {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--shell-text);
+}
+
+.railmon-nav-btn.is-active {
+  background: var(--shell-nav-active-bg);
+  color: var(--shell-nav-active-text);
+  border-color: var(--shell-nav-border);
+}
+
+.railmon-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--shell-danger);
+  color: #ffffff;
+}
+
+.railmon-nav-badge[hidden] {
+  display: none;
+}
+
+.railmon-nav-spacer {
+  flex: 1 1 auto;
+}
+
+.railmon-clock-badge,
+.railmon-theme-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--shell-nav-border);
+  background: var(--shell-card-bg);
+  color: var(--shell-text);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+
+.railmon-theme-btn {
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.view-panel {
+  position: relative;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 16px;
+  background: var(--shell-panel-bg);
+  color: var(--shell-text);
+}
+
+.view-panel[hidden] {
+  display: none !important;
+}
+
+.shell-placeholder-card {
+  max-width: 720px;
+  margin: 24px auto;
+  padding: 20px 24px;
+  border-radius: 10px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-card-bg);
+}
+
+.shell-placeholder-card h2 {
+  margin: 0 0 8px 0;
+  font-size: 16px;
+  color: var(--shell-accent);
+}
+
+.shell-placeholder-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--shell-muted);
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .railmon-nav {
+    gap: 4px;
+    padding: 5px 8px;
+  }
+  .railmon-nav-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+}

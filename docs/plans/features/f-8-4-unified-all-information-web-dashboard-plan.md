@@ -139,7 +139,7 @@ flowchart TD
 
 ---
 
-### Phase 2 — Modular Packaged Static Assets & CSP-Safe Frontend Shell
+### Phase 2 — Modular Packaged Static Assets & CSP-Safe Frontend Shell — **[COMPLETED — [`f-8-4-phase-2-static-assets-and-csp-frontend-shell-plan.md`](./f-8-4-phase-2-static-assets-and-csp-frontend-shell-plan.md)]**
 1. **Package static frontend files under `railmon/http/web/static/`:**
    - Add `railmon/http/web/static/__init__.py` (or package data `"railmon.http.web.static" = ["*.html", "*.css", "*.js"]` in [`pyproject.toml`](../../../pyproject.toml)) and serve them via allowlisted `GET /static/<filename>` in [`railmon/http/web/assets.py`](../../../railmon/http/web/assets.py).
    - Update `build_spa_csp_header()` in [`railmon/http/web/handler.py`](../../../railmon/http/web/handler.py#L29) to keep strict nonce-based `script-src` + `'self'` for `/static/*.js` and `/static/*.css` (still zero `unsafe-inline` scripts, zero `eval`).

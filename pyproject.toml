@@ -80,6 +80,7 @@ packages = [
     "railmon.alerts",
     "railmon.http",
     "railmon.http.web",
+    "railmon.http.web.static",
     "railmon.http.metrics",
     "railmon.http.gtfs_rt",
     "railmon.tui",
@@ -96,6 +97,7 @@ packages = [
 [tool.setuptools.package-data]
 "railmon" = ["py.typed"]
 "railmon.topology.data" = ["*.json"]
+"railmon.http.web.static" = ["*.css", "*.js"]
 
 # Tool configurations
 [tool.pytest.ini_options]

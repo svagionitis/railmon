@@ -40,6 +40,11 @@ from railmon.http.web.sse import (
     SSEBroadcaster,
     SSECapacityError,
 )
+from railmon.http.web.static_assets import (
+    STATIC_ASSET_MIME,
+    StaticAssetCache,
+    get_static_asset_response,
+)
 
 __version__: str = _railmon_version.__version__
 __author__: str = _railmon_version.__author__
@@ -58,6 +63,8 @@ __all__: List[str] = [
     "SSEBroadcaster",
     "SSECapacityError",
     "SSEMessage",
+    "STATIC_ASSET_MIME",
+    "StaticAssetCache",
     "TileProvider",
     "WebMapRequestHandler",
     "WebMapServer",
@@ -66,6 +73,7 @@ __all__: List[str] = [
     "compute_web_station_board",
     "get_geojson_asset",
     "get_spa_html",
+    "get_static_asset_response",
     "install_signal_handlers",
     "install_web_signal_handlers",
     "resolve_web_station",

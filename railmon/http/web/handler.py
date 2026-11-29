@@ -27,6 +27,7 @@ from railmon.http.web.live_api import (
     build_train_schedule_resp,
 )
 from railmon.http.web.sse import SSECapacityError
+from railmon.http.web.static_assets import get_static_asset_response
 
 if TYPE_CHECKING:
     from railmon.http.web.daemon import WebMapServer
@@ -40,7 +41,7 @@ def build_spa_csp_header(csp_nonce: str) -> str:
     """Build a strict Content-Security-Policy header scoped to a per-request nonce."""
     return (
         "default-src 'none'; "
-        f"script-src 'nonce-{csp_nonce}' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; "
+        f"script-src 'self' 'nonce-{csp_nonce}' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; "
         "style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; "
         "img-src 'self' data: https://*.basemaps.cartocdn.com "
         "https://*.tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/; "
@@ -151,7 +152,10 @@ class WebMapRequestHandler(BoundedHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
 
         resp: Optional[ApiResponse] = None
-        if raw_path == "/api/sensor-health":
+        if raw_path.startswith("/static/"):
+            raw_name = raw_path[len("/static/") :]
+            resp = get_static_asset_response(raw_name)
+        elif raw_path == "/api/sensor-health":
             resp = build_sensor_health_resp(self.server.store, query)
         elif raw_path == "/api/slow-orders":
             resp = build_slow_orders_resp(self.server.store, query)

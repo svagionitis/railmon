@@ -92,7 +92,7 @@ jobs:
             VENV_PY="/tmp/railmon-smoke-venv/bin/python"
           fi
           "$VENV_PY" -m pip install --no-deps dist/railmon-*.whl
-          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names; assert 'railmon/py.typed' in names, 'Missing PEP 561 railmon/py.typed in wheel'"
+          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names; assert 'railmon/py.typed' in names, 'Missing PEP 561 railmon/py.typed in wheel'; assert 'railmon/http/web/static/shell.js' in names, 'Missing packaged static web assets in wheel'"
           cd /tmp
           "$VENV_PY" -m railmon --version
           "$VENV_PY" -m railmon --help >/dev/null
