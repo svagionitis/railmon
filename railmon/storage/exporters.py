@@ -1,62 +1,69 @@
 """Export path validation, formula-safe CSV streaming, and RFC 7946 GeoJSON exporters (Layer 3)."""
 
-"""
-Historical data repository and analytical query engine for Hellenic Railways telemetry.
-"""
-
 import csv
-from datetime import datetime, timezone
-import hashlib
-import json
-import logging
 import math
 import os
 from pathlib import PurePath
-import sqlite3
-import statistics
-import threading
-from typing import Any, Dict, Generator, List, Optional, Sequence, TextIO, Tuple, Union
+from typing import Any, Dict, Generator, List, Optional, Protocol, Sequence, TextIO, Tuple, Union
 
-from railmon.storage.db import Database
 from railmon.storage.models import (
-    BottleneckNode,
-    BottleneckReport,
-    BottleneckSeverity,
     CorridorPunctualitySummary,
-    DatabaseStats,
-    RecordingSessionDB,
-    ReplayBounds,
-    ReplayObservation,
-    SegmentTransitReport,
-    SegmentTransitStats,
-    SpeedProfilePoint,
     StationDwellRecord,
     TelemetryHistoryRow,
     TripSummary,
-    canonicalize_iso_utc,
-    format_utc_iso,
-    iso_utc_now,
-    normalize_end_bound,
-    normalize_start_bound,
-    parse_iso_utc_datetime,
 )
-from railmon.domain import TrainPosition
-
-logger = logging.getLogger(__name__)
-
-MIN_SEGMENT_TRANSIT_SEC: float = 60.0       # Discard ~2s flip ticks, trailing flips, and GPS bounces
-MAX_SEGMENT_TRANSIT_SEC: float = 21600.0    # 6h upper sanity ceiling for inter-station transit
-NULL_SCHEDULE_TRIP_GAP_SEC: float = 3600.0  # 1h silence splits separate trips when schedule_id IS NULL
 from railmon.storage.repository_helpers import _epoch_to_iso_utc
 
-SEGMENT_CRUISE_MIN_SPEED_KMH: float = 2.0   # Exclude stationary dwell rows from segment cruise speed
-DEFAULT_ARCHIVE_CHUNK_SIZE: int = 5000      # Bounded rows per archival transaction chunk
-SQLITE_IN_CLAUSE_CHUNK_SIZE: int = 500      # Strictly below SQLITE_MAX_VARIABLE_NUMBER (999)
 
+class ExportDataSource(Protocol):
+    """Read-only query contract required by RepositoryExporters."""
+
+    def get_train_history(
+        self,
+        train_number: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        limit: Optional[int] = None,
+        order: str = "ASC",
+    ) -> List[TelemetryHistoryRow]: ...
+
+    def iter_train_history(
+        self,
+        train_number: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        chunk_size: int = 2000,
+        order: str = "ASC",
+        limit: Optional[int] = None,
+    ) -> Generator[TelemetryHistoryRow, None, None]: ...
+
+    def get_active_trips(
+        self,
+        service_date: Optional[str] = None,
+        corridor: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[TripSummary]: ...
+
+    def get_corridor_punctuality(
+        self,
+        corridor: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        on_time_threshold_min: int = 5,
+    ) -> List[CorridorPunctualitySummary]: ...
+
+    def get_station_dwell_times(
+        self,
+        train_number: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        speed_threshold_kmh: float = 2.0,
+        min_dwell_sec: int = 20,
+    ) -> List[StationDwellRecord]: ...
 
 
 def validate_export_path(
-    path: Union[str, os.PathLike],
+    path: Union[str, os.PathLike[str]],
     base_dir: Optional[str] = None,
 ) -> str:
     """
@@ -464,11 +471,13 @@ def _write_in_memory_csv_stream(record: Any, output: TextIO) -> int:
 
 
 
-class RepositoryExportersMixin:
-    """CSV and RFC 7946 GeoJSON export methods for HistoricalRepository."""
+class RepositoryExporters:
+    """CSV and RFC 7946 GeoJSON export delegate for HistoricalRepository."""
 
-    db: Database
+    def __init__(self, source: ExportDataSource) -> None:
+        self._source: ExportDataSource = source
 
+    @staticmethod
     def _safe_finite(val: Any, default: float = 0.0) -> float:
         """Return float(val) if finite, otherwise default (ensures allow_nan=False JSON)."""
         try:
@@ -502,7 +511,7 @@ class RepositoryExportersMixin:
                 f"Unsupported feature_type '{feature_type}': must be 'LineString' or 'Point'"
             )
 
-        raw_rows = self.get_train_history(
+        raw_rows = self._source.get_train_history(
             train_number=train_number,
             start_time=start_time,
             end_time=end_time,
@@ -626,7 +635,7 @@ class RepositoryExportersMixin:
             train_number = params.get("train_number")
             if not train_number:
                 raise ValueError("params['train_number'] is required for telemetry CSV export")
-            rows = self.iter_train_history(
+            rows = self._source.iter_train_history(
                 train_number=str(train_number),
                 start_time=params.get("start_time"),
                 end_time=params.get("end_time"),
@@ -680,7 +689,7 @@ class RepositoryExportersMixin:
                 row_count += 1
 
         elif qtype == "trips":
-            trips = self.get_active_trips(
+            trips = self._source.get_active_trips(
                 service_date=params.get("service_date"),
                 corridor=params.get("corridor"),
                 limit=params.get("limit", 1000),
@@ -724,7 +733,7 @@ class RepositoryExportersMixin:
                 row_count += 1
 
         elif qtype in ("punctuality", "corridor_punctuality"):
-            summaries = self.get_corridor_punctuality(
+            summaries = self._source.get_corridor_punctuality(
                 corridor=params.get("corridor"),
                 start_date=params.get("start_date"),
                 end_date=params.get("end_date"),
@@ -768,7 +777,7 @@ class RepositoryExportersMixin:
             train_number = params.get("train_number")
             if not train_number:
                 raise ValueError("params['train_number'] is required for dwell CSV export")
-            dwells = self.get_station_dwell_times(
+            dwells = self._source.get_station_dwell_times(
                 train_number=str(train_number),
                 start_time=params.get("start_time"),
                 end_time=params.get("end_time"),
@@ -805,5 +814,22 @@ class RepositoryExportersMixin:
             raise ValueError(f"Unsupported CSV query_type '{qtype}'")
 
         return row_count
+
+
+RepositoryExportersMixin = RepositoryExporters
+
+__all__ = [
+    "ExportDataSource",
+    "RepositoryExporters",
+    "RepositoryExportersMixin",
+    "validate_export_path",
+    "sanitize_train_identifier",
+    "export_in_memory_geojson",
+    "export_in_memory_csv",
+    "_extract_in_memory_trajectory_points",
+    "_sanitize_csv_cell",
+    "_sanitize_csv_row",
+    "_write_in_memory_csv_stream",
+]
 
 

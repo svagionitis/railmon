@@ -1,21 +1,9 @@
 """F-9.1 punctuality/bottleneck and F-9.2 segment transit analytics (Layer 3)."""
 
-"""
-Historical data repository and analytical query engine for Hellenic Railways telemetry.
-"""
-
-import csv
-from datetime import datetime, timezone
-import hashlib
-import json
-import logging
 import math
-import os
-from pathlib import PurePath
-import sqlite3
 import statistics
-import threading
-from typing import Any, Dict, Generator, List, Optional, Sequence, TextIO, Tuple, Union
+import time
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from railmon.storage.db import Database
 from railmon.storage.models import (
@@ -23,42 +11,23 @@ from railmon.storage.models import (
     BottleneckReport,
     BottleneckSeverity,
     CorridorPunctualitySummary,
-    DatabaseStats,
-    RecordingSessionDB,
-    ReplayBounds,
-    ReplayObservation,
     SegmentTransitReport,
     SegmentTransitStats,
     SpeedProfilePoint,
     StationDwellRecord,
-    TelemetryHistoryRow,
-    TripSummary,
-    canonicalize_iso_utc,
-    format_utc_iso,
-    iso_utc_now,
     normalize_end_bound,
     normalize_start_bound,
     parse_iso_utc_datetime,
 )
-from railmon.domain import TrainPosition
-
-logger = logging.getLogger(__name__)
-
-MIN_SEGMENT_TRANSIT_SEC: float = 60.0       # Discard ~2s flip ticks, trailing flips, and GPS bounces
-MAX_SEGMENT_TRANSIT_SEC: float = 21600.0    # 6h upper sanity ceiling for inter-station transit
-NULL_SCHEDULE_TRIP_GAP_SEC: float = 3600.0  # 1h silence splits separate trips when schedule_id IS NULL
-SEGMENT_CRUISE_MIN_SPEED_KMH: float = 2.0   # Exclude stationary dwell rows from segment cruise speed
-DEFAULT_ARCHIVE_CHUNK_SIZE: int = 5000      # Bounded rows per archival transaction chunk
-SQLITE_IN_CLAUSE_CHUNK_SIZE: int = 500      # Strictly below SQLITE_MAX_VARIABLE_NUMBER (999)
-
-
-
 from railmon.storage.repository_helpers import (
+    MAX_SEGMENT_TRANSIT_SEC,
+    MIN_SEGMENT_TRANSIT_SEC,
+    NULL_SCHEDULE_TRIP_GAP_SEC,
+    SEGMENT_CRUISE_MIN_SPEED_KMH,
     _append_recorded_at_filters,
     _canon_ts_sql,
-    _epoch_to_iso_utc,
-    parse_iso_to_epoch,
 )
+
 
 def _compute_percentile(sorted_values: Sequence[float], fraction: float) -> float:
     """Compute linear-interpolated percentile on a non-empty sorted numeric sequence."""
@@ -76,11 +45,14 @@ def _compute_percentile(sorted_values: Sequence[float], fraction: float) -> floa
     return float(sorted_values[lo]) + weight * (float(sorted_values[hi]) - float(sorted_values[lo]))
 
 
+class RepositoryAnalytics:
+    """Analytical SQL query delegate for HistoricalRepository."""
 
-class RepositoryAnalyticsMixin:
-    """Analytical SQL query methods for HistoricalRepository."""
-
-    db: Database
+    def __init__(self, db: Database) -> None:
+        self.db: Database = db
+        self._segment_stats_cache: Dict[
+            str, Tuple[float, Dict[Tuple[str, str], SegmentTransitStats]]
+        ] = {}
 
     def get_corridor_punctuality(
         self,
@@ -924,10 +896,8 @@ class RepositoryAnalyticsMixin:
         Returns:
             Dictionary of (from_station_key, to_station_key) -> SegmentTransitStats.
         """
-        import time
-
         cache_key = corridor or "ALL"
-        now = time.time()
+        now = time.monotonic()
         if cache_key in self._segment_stats_cache:
             cached_time, cached_map = self._segment_stats_cache[cache_key]
             if now - cached_time < ttl_seconds:
@@ -941,5 +911,14 @@ class RepositoryAnalyticsMixin:
 
         self._segment_stats_cache[cache_key] = (now, res_map)
         return res_map
+
+
+RepositoryAnalyticsMixin = RepositoryAnalytics
+
+__all__ = [
+    "RepositoryAnalytics",
+    "RepositoryAnalyticsMixin",
+    "_compute_percentile",
+]
 
 

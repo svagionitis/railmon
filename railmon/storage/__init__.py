@@ -26,7 +26,11 @@ from railmon.storage.models import (
 )
 from railmon.storage.recorder import RecorderConfig, TelemetryRecorder
 from railmon.storage.repository import (
+    ExportDataSource,
     HistoricalRepository,
+    RepositoryAnalytics,
+    RepositoryArchiver,
+    RepositoryExporters,
     export_in_memory_csv,
     export_in_memory_geojson,
     parse_iso_to_epoch,
@@ -61,7 +65,11 @@ __all__ = [
     "normalize_end_bound",
     "RecorderConfig",
     "TelemetryRecorder",
+    "ExportDataSource",
     "HistoricalRepository",
+    "RepositoryAnalytics",
+    "RepositoryArchiver",
+    "RepositoryExporters",
     "validate_export_path",
     "sanitize_train_identifier",
     "parse_iso_to_epoch",

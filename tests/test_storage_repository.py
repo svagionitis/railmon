@@ -891,7 +891,7 @@ class TestHistoricalRepository(unittest.TestCase):
                 ],
             )
 
-        orig_write = self.repo._write_archive_chunk
+        orig_write = self.repo.archiver._write_archive_chunk
         injected = False
 
         def _write_and_inject_late_row(*args, **kwargs):
@@ -909,7 +909,9 @@ class TestHistoricalRepository(unittest.TestCase):
                         """
                     )
 
-        with patch.object(self.repo, "_write_archive_chunk", side_effect=_write_and_inject_late_row):
+        with patch.object(
+            self.repo.archiver, "_write_archive_chunk", side_effect=_write_and_inject_late_row
+        ):
             archived = self.repo.archive_before(
                 "2026-11-01T00:00:00Z",
                 archive_path=archive_db_path,
@@ -1014,7 +1016,9 @@ class TestHistoricalRepository(unittest.TestCase):
             )
 
         # Simulate crash right after archive_db commits, before hot DB deletion executes
-        with patch.object(self.repo, "_delete_archived_ids", side_effect=RuntimeError("simulated power loss")):
+        with patch.object(
+            self.repo.archiver, "_delete_archived_ids", side_effect=RuntimeError("simulated power loss")
+        ):
             with self.assertRaises(RuntimeError):
                 self.repo.archive_before("2026-11-01T00:00:00Z", archive_path=arch_path)
 
@@ -1073,7 +1077,7 @@ class TestHistoricalRepository(unittest.TestCase):
 
         # Cooperative mid-run stop after 1 chunk (300 rows)
         mid_stop = threading.Event()
-        orig_del = self.repo._delete_archived_ids
+        orig_del = self.repo.archiver._delete_archived_ids
 
         def _stop_after_first_chunk(archived_ids):
             res = orig_del(archived_ids)
@@ -1082,7 +1086,9 @@ class TestHistoricalRepository(unittest.TestCase):
 
         from unittest.mock import patch
 
-        with patch.object(self.repo, "_delete_archived_ids", side_effect=_stop_after_first_chunk):
+        with patch.object(
+            self.repo.archiver, "_delete_archived_ids", side_effect=_stop_after_first_chunk
+        ):
             partial = self.repo.archive_before(
                 "2026-11-01T00:00:00Z",
                 archive_path=arch_path,
@@ -1361,6 +1367,227 @@ class TestHistoricalRepository(unittest.TestCase):
         self.assertEqual(mixed_gj["features"][0]["geometry"]["type"], "LineString")
         self.assertTrue(all(len(c) == 2 for c in coords))
         json.dumps(mixed_gj, allow_nan=False)
+
+    def test_tc_m2_01_composition_delegates_and_protocol(self):
+        """TC-M2-01: HistoricalRepository composes typed delegates without multiple-inheritance mixins."""
+        from railmon.storage.analytics import RepositoryAnalytics
+        from railmon.storage.archiver import RepositoryArchiver
+        from railmon.storage.exporters import RepositoryExporters
+
+        self.assertEqual(HistoricalRepository.__bases__, (object,))
+        self.assertIsInstance(self.repo.analytics, RepositoryAnalytics)
+        self.assertIsInstance(self.repo.exporters, RepositoryExporters)
+        self.assertIsInstance(self.repo.archiver, RepositoryArchiver)
+
+        class _MinimalSource:
+            def get_train_history(
+                self, train_number, start_time=None, end_time=None, limit=None, order="ASC"
+            ):
+                return [
+                    TelemetryHistoryRow(
+                        id=1,
+                        train_number=train_number,
+                        schedule_id=None,
+                        recorded_at="2026-11-29T10:00:00.000000Z",
+                        lat=38.0,
+                        lng=23.7,
+                        speed=90.0,
+                        course=45.0,
+                        track_heading=45.0,
+                        altitude=None,
+                        delay_min=0,
+                        status="Κανονική",
+                        progress=None,
+                        chainage_m=None,
+                        dist_to_dest_m=None,
+                        next_station=None,
+                        corridor="ATH-THS",
+                    )
+                ]
+
+            def iter_train_history(
+                self,
+                train_number,
+                start_time=None,
+                end_time=None,
+                chunk_size=2000,
+                order="ASC",
+                limit=None,
+            ):
+                yield from self.get_train_history(train_number)
+
+            def get_active_trips(self, service_date=None, corridor=None, limit=100):
+                return []
+
+            def get_corridor_punctuality(
+                self, corridor=None, start_date=None, end_date=None, on_time_threshold_min=5
+            ):
+                return []
+
+            def get_station_dwell_times(
+                self,
+                train_number,
+                start_time=None,
+                end_time=None,
+                speed_threshold_kmh=2.0,
+                min_dwell_sec=20,
+            ):
+                return []
+
+        exporters = RepositoryExporters(_MinimalSource())
+        gj = exporters.export_trip_geojson("STUB-1", feature_type="Point")
+        self.assertEqual(len(gj["features"]), 1)
+        self.assertEqual(gj["features"][0]["properties"]["train_number"], "STUB-1")
+
+    def test_tc_m2_02_safe_finite_sanitizes_nan_and_inf(self):
+        """TC-M2-02: RepositoryExporters._safe_finite is a staticmethod sanitizing NaN/Inf in GeoJSON."""
+        import json
+        from railmon.storage.exporters import RepositoryExporters
+
+        self.assertEqual(RepositoryExporters._safe_finite(float("nan")), 0.0)
+        self.assertEqual(RepositoryExporters._safe_finite(float("inf")), 0.0)
+        self.assertEqual(RepositoryExporters._safe_finite(float("-inf"), default=1.5), 1.5)
+        self.assertEqual(RepositoryExporters._safe_finite(42.5), 42.5)
+        self.assertEqual(self.repo.exporters._safe_finite(float("nan")), 0.0)
+
+        class _NanSpeedSource:
+            def get_train_history(
+                self, train_number, start_time=None, end_time=None, limit=None, order="ASC"
+            ):
+                return [
+                    TelemetryHistoryRow(
+                        id=1,
+                        train_number=train_number,
+                        schedule_id=None,
+                        recorded_at="2026-11-29T10:00:00.000000Z",
+                        lat=38.0,
+                        lng=23.7,
+                        speed=float("nan"),
+                        course=float("inf"),
+                        track_heading=0.0,
+                        altitude=None,
+                        delay_min=0,
+                        status="Κανονική",
+                        progress=None,
+                        chainage_m=None,
+                        dist_to_dest_m=None,
+                        next_station=None,
+                        corridor="ATH-THS",
+                    ),
+                    TelemetryHistoryRow(
+                        id=2,
+                        train_number=train_number,
+                        schedule_id=None,
+                        recorded_at="2026-11-29T10:01:00.000000Z",
+                        lat=38.1,
+                        lng=23.8,
+                        speed=80.0,
+                        course=90.0,
+                        track_heading=90.0,
+                        altitude=None,
+                        delay_min=0,
+                        status="Κανονική",
+                        progress=None,
+                        chainage_m=None,
+                        dist_to_dest_m=None,
+                        next_station=None,
+                        corridor="ATH-THS",
+                    ),
+                ]
+
+            def iter_train_history(
+                self,
+                train_number,
+                start_time=None,
+                end_time=None,
+                chunk_size=2000,
+                order="ASC",
+                limit=None,
+            ):
+                yield from self.get_train_history(train_number)
+
+            def get_active_trips(self, service_date=None, corridor=None, limit=100):
+                return []
+
+            def get_corridor_punctuality(
+                self, corridor=None, start_date=None, end_date=None, on_time_threshold_min=5
+            ):
+                return []
+
+            def get_station_dwell_times(
+                self,
+                train_number,
+                start_time=None,
+                end_time=None,
+                speed_threshold_kmh=2.0,
+                min_dwell_sec=20,
+            ):
+                return []
+
+        exporters = RepositoryExporters(_NanSpeedSource())
+        ls_gj = exporters.export_trip_geojson("NAN-1", feature_type="LineString")
+        pt_gj = exporters.export_trip_geojson("NAN-1", feature_type="Point")
+        json.dumps(ls_gj, allow_nan=False)
+        json.dumps(pt_gj, allow_nan=False)
+        self.assertEqual(ls_gj["features"][0]["properties"]["speeds_kmh"], [0.0, 80.0])
+        self.assertEqual(pt_gj["features"][0]["properties"]["speed_kmh"], 0.0)
+        self.assertEqual(pt_gj["features"][0]["properties"]["course"], 0.0)
+
+    def test_tc_m2_03_single_source_constants_and_clean_ast(self):
+        """TC-M2-03: All 5 railmon/storage repository modules have single docstrings, zero E402, and __all__."""
+        import ast
+        from pathlib import Path
+        from railmon.storage import analytics, archiver, repository, repository_helpers
+
+        storage_dir = Path(repository.__file__).resolve().parent
+        for fname in (
+            "repository.py",
+            "analytics.py",
+            "exporters.py",
+            "archiver.py",
+            "repository_helpers.py",
+        ):
+            tree = ast.parse((storage_dir / fname).read_text(encoding="utf-8"))
+            bare_strs = [
+                n.lineno
+                for n in tree.body
+                if isinstance(n, ast.Expr)
+                and isinstance(n.value, ast.Constant)
+                and isinstance(n.value.value, str)
+            ]
+            self.assertEqual(bare_strs, [1], f"{fname} should have exactly one module docstring")
+
+            seen_non_import = False
+            e402 = []
+            for n in tree.body:
+                if (
+                    isinstance(n, ast.Expr)
+                    and isinstance(n.value, ast.Constant)
+                    and isinstance(n.value.value, str)
+                ):
+                    continue
+                if isinstance(n, (ast.Import, ast.ImportFrom)):
+                    if seen_non_import:
+                        e402.append(n.lineno)
+                else:
+                    seen_non_import = True
+            self.assertEqual(e402, [], f"{fname} has mid-file E402 imports: {e402}")
+
+        self.assertIs(repository.MIN_SEGMENT_TRANSIT_SEC, repository_helpers.MIN_SEGMENT_TRANSIT_SEC)
+        self.assertIs(analytics.MIN_SEGMENT_TRANSIT_SEC, repository_helpers.MIN_SEGMENT_TRANSIT_SEC)
+        self.assertIs(archiver.DEFAULT_ARCHIVE_CHUNK_SIZE, repository_helpers.DEFAULT_ARCHIVE_CHUNK_SIZE)
+
+    def test_tc_m2_04_segment_stats_cache_monotonic_ttl(self):
+        """TC-M2-04: get_segment_stats_map caches in RepositoryAnalytics using monotonic timestamps."""
+        from unittest.mock import patch
+
+        self.repo.analytics._segment_stats_cache.clear()
+        with patch("railmon.storage.analytics.time.monotonic", side_effect=[100.0, 150.0]):
+            first = self.repo.get_segment_stats_map(corridor="ATH-THS", ttl_seconds=300.0)
+            self.assertIn("ATH-THS", self.repo._segment_stats_cache)
+            self.assertEqual(self.repo._segment_stats_cache["ATH-THS"][0], 100.0)
+            second = self.repo.get_segment_stats_map(corridor="ATH-THS", ttl_seconds=300.0)
+            self.assertIs(first, second)
 
 
 if __name__ == "__main__":

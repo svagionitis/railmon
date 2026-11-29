@@ -1,38 +1,12 @@
-"""Shared SQL timestamp canonicalization and replay row helpers (Layer 3)."""
+"""Shared SQL timestamp canonicalization, chunking, and replay row helpers (Layer 3)."""
 
-"""
-Historical data repository and analytical query engine for Hellenic Railways telemetry.
-"""
-
-import csv
 from datetime import datetime, timezone
-import hashlib
-import json
-import logging
 import math
-import os
-from pathlib import PurePath
-import sqlite3
-import statistics
-import threading
-from typing import Any, Dict, Generator, List, Optional, Sequence, TextIO, Tuple, Union
+from typing import Any, Final, Generator, List, Optional, Sequence, TypeVar
 
-from railmon.storage.db import Database
+from railmon.domain import TrainPosition
 from railmon.storage.models import (
-    BottleneckNode,
-    BottleneckReport,
-    BottleneckSeverity,
-    CorridorPunctualitySummary,
-    DatabaseStats,
-    RecordingSessionDB,
-    ReplayBounds,
     ReplayObservation,
-    SegmentTransitReport,
-    SegmentTransitStats,
-    SpeedProfilePoint,
-    StationDwellRecord,
-    TelemetryHistoryRow,
-    TripSummary,
     canonicalize_iso_utc,
     format_utc_iso,
     iso_utc_now,
@@ -40,17 +14,37 @@ from railmon.storage.models import (
     normalize_start_bound,
     parse_iso_utc_datetime,
 )
-from railmon.domain import TrainPosition
 
-logger = logging.getLogger(__name__)
+MIN_SEGMENT_TRANSIT_SEC: Final[float] = 60.0       # Discard ~2s flip ticks, trailing flips, and GPS bounces
+MAX_SEGMENT_TRANSIT_SEC: Final[float] = 21600.0    # 6h upper sanity ceiling for inter-station transit
+NULL_SCHEDULE_TRIP_GAP_SEC: Final[float] = 3600.0  # 1h silence splits separate trips when schedule_id IS NULL
+SEGMENT_CRUISE_MIN_SPEED_KMH: Final[float] = 2.0   # Exclude stationary dwell rows from segment cruise speed
+DEFAULT_ARCHIVE_CHUNK_SIZE: Final[int] = 5000      # Bounded rows per archival transaction chunk
+SQLITE_IN_CLAUSE_CHUNK_SIZE: Final[int] = 500      # Strictly below SQLITE_MAX_VARIABLE_NUMBER (999)
 
-MIN_SEGMENT_TRANSIT_SEC: float = 60.0       # Discard ~2s flip ticks, trailing flips, and GPS bounces
-MAX_SEGMENT_TRANSIT_SEC: float = 21600.0    # 6h upper sanity ceiling for inter-station transit
-NULL_SCHEDULE_TRIP_GAP_SEC: float = 3600.0  # 1h silence splits separate trips when schedule_id IS NULL
-SEGMENT_CRUISE_MIN_SPEED_KMH: float = 2.0   # Exclude stationary dwell rows from segment cruise speed
-DEFAULT_ARCHIVE_CHUNK_SIZE: int = 5000      # Bounded rows per archival transaction chunk
-SQLITE_IN_CLAUSE_CHUNK_SIZE: int = 500      # Strictly below SQLITE_MAX_VARIABLE_NUMBER (999)
+_T = TypeVar("_T")
 
+
+def _iter_chunks(
+    items: Sequence[_T],
+    chunk_size: int = SQLITE_IN_CLAUSE_CHUNK_SIZE,
+) -> Generator[Sequence[_T], None, None]:
+    """Yield bounded contiguous slices of items to stay under SQLITE_MAX_VARIABLE_NUMBER."""
+    step = max(1, int(chunk_size))
+    for idx in range(0, len(items), step):
+        yield items[idx : idx + step]
+
+
+def _iso_or_str(val: Any) -> str:
+    """Normalize datetime or raw value to canonical 27-char UTC ISO-8601 string."""
+    return canonicalize_iso_utc(val)
+
+
+def _iso_or_raw(val: Any) -> Optional[str]:
+    """Normalize non-None timestamp value to canonical 27-char UTC ISO-8601 string."""
+    if val is None:
+        return None
+    return canonicalize_iso_utc(val)
 
 
 def _epoch_to_iso_utc(epoch_sec: float) -> str:
@@ -121,7 +115,6 @@ def _append_recorded_at_filters(
             params.append(end_canon)
 
 
-
 def _build_replay_observation(row: Any) -> ReplayObservation:
     """Construct a ReplayObservation and enriched TrainPosition from a joined SQLite row."""
     rec_raw = row["recorded_at"]
@@ -171,3 +164,19 @@ def _build_replay_observation(row: Any) -> ReplayObservation:
     )
 
 
+__all__ = [
+    "MIN_SEGMENT_TRANSIT_SEC",
+    "MAX_SEGMENT_TRANSIT_SEC",
+    "NULL_SCHEDULE_TRIP_GAP_SEC",
+    "SEGMENT_CRUISE_MIN_SPEED_KMH",
+    "DEFAULT_ARCHIVE_CHUNK_SIZE",
+    "SQLITE_IN_CLAUSE_CHUNK_SIZE",
+    "_iter_chunks",
+    "_iso_or_str",
+    "_iso_or_raw",
+    "_epoch_to_iso_utc",
+    "parse_iso_to_epoch",
+    "_canon_ts_sql",
+    "_append_recorded_at_filters",
+    "_build_replay_observation",
+]

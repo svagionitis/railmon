@@ -1,75 +1,27 @@
 """Chunked TOCTOU-safe and PK-collision-safe telemetry retention archiver (Layer 3)."""
 
-"""
-Historical data repository and analytical query engine for Hellenic Railways telemetry.
-"""
-
-import csv
-from datetime import datetime, timezone
 import hashlib
 import json
 import logging
-import math
 import os
-from pathlib import PurePath
 import sqlite3
-import statistics
 import threading
-from typing import Any, Dict, Generator, List, Optional, Sequence, TextIO, Tuple, Union
+from typing import Any, List, Optional, Sequence, Tuple
 
 from railmon.storage.db import Database
-from railmon.storage.models import (
-    BottleneckNode,
-    BottleneckReport,
-    BottleneckSeverity,
-    CorridorPunctualitySummary,
-    DatabaseStats,
-    RecordingSessionDB,
-    ReplayBounds,
-    ReplayObservation,
-    SegmentTransitReport,
-    SegmentTransitStats,
-    SpeedProfilePoint,
-    StationDwellRecord,
-    TelemetryHistoryRow,
-    TripSummary,
-    canonicalize_iso_utc,
-    format_utc_iso,
-    iso_utc_now,
-    normalize_end_bound,
-    normalize_start_bound,
-    parse_iso_utc_datetime,
-)
-from railmon.domain import TrainPosition
-
-logger = logging.getLogger(__name__)
-
-MIN_SEGMENT_TRANSIT_SEC: float = 60.0       # Discard ~2s flip ticks, trailing flips, and GPS bounces
-MAX_SEGMENT_TRANSIT_SEC: float = 21600.0    # 6h upper sanity ceiling for inter-station transit
-NULL_SCHEDULE_TRIP_GAP_SEC: float = 3600.0  # 1h silence splits separate trips when schedule_id IS NULL
-SEGMENT_CRUISE_MIN_SPEED_KMH: float = 2.0   # Exclude stationary dwell rows from segment cruise speed
-DEFAULT_ARCHIVE_CHUNK_SIZE: int = 5000      # Bounded rows per archival transaction chunk
-SQLITE_IN_CLAUSE_CHUNK_SIZE: int = 500      # Strictly below SQLITE_MAX_VARIABLE_NUMBER (999)
-
-
-
 from railmon.storage.exporters import validate_export_path
+from railmon.storage.models import format_utc_iso, parse_iso_utc_datetime
 from railmon.storage.repository_helpers import (
+    DEFAULT_ARCHIVE_CHUNK_SIZE,
+    SQLITE_IN_CLAUSE_CHUNK_SIZE,
     _append_recorded_at_filters,
     _canon_ts_sql,
-    _epoch_to_iso_utc,
-    parse_iso_to_epoch,
+    _iso_or_raw,
+    _iso_or_str,
+    _iter_chunks,
 )
 
-def _iter_chunks(
-    items: Sequence[Any],
-    chunk_size: int = SQLITE_IN_CLAUSE_CHUNK_SIZE,
-) -> Generator[Sequence[Any], None, None]:
-    """Yield bounded contiguous slices of items to stay under SQLITE_MAX_VARIABLE_NUMBER."""
-    step = max(1, int(chunk_size))
-    for idx in range(0, len(items), step):
-        yield items[idx : idx + step]
-
+logger = logging.getLogger(__name__)
 
 
 def _compute_archive_row_digest(payload_16: Tuple[Any, ...]) -> str:
@@ -78,11 +30,11 @@ def _compute_archive_row_digest(payload_16: Tuple[Any, ...]) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
+class RepositoryArchiver:
+    """Chunked retention archival delegate for HistoricalRepository."""
 
-class RepositoryArchiverMixin:
-    """Chunked retention archival methods for HistoricalRepository."""
-
-    db: Database
+    def __init__(self, db: Database) -> None:
+        self.db: Database = db
 
     def resolve_archive_path(self, archive_path: Optional[str] = None) -> str:
         """Resolve and validate target SQLite archive database path."""
@@ -106,14 +58,12 @@ class RepositoryArchiverMixin:
     @staticmethod
     def _iso_or_str(val: Any) -> str:
         """Normalize datetime or raw value to canonical 27-char UTC ISO-8601 string."""
-        return canonicalize_iso_utc(val)
+        return _iso_or_str(val)
 
     @staticmethod
-    def _iso_or_raw(val: Any) -> Any:
+    def _iso_or_raw(val: Any) -> Optional[str]:
         """Normalize non-None timestamp value to canonical 27-char UTC ISO-8601 string."""
-        if val is None:
-            return None
-        return canonicalize_iso_utc(val)
+        return _iso_or_raw(val)
 
     def _collect_archive_payload(
         self,
@@ -496,4 +446,14 @@ class RepositoryArchiverMixin:
                 logger.warning("Hot DB passive WAL checkpoint after archival failed: %s", exc)
 
         return total_deleted
+
+
+RepositoryArchiverMixin = RepositoryArchiver
+
+__all__ = [
+    "RepositoryArchiver",
+    "RepositoryArchiverMixin",
+    "_compute_archive_row_digest",
+    "_iter_chunks",
+]
 

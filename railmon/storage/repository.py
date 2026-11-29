@@ -1,27 +1,36 @@
-"""Core HistoricalRepository OLTP queries, DVR replay, and DB stats (Layer 3)."""
+"""Core HistoricalRepository OLTP queries, DVR replay, DB stats, and composed delegates (Layer 3)."""
 
-"""
-Historical data repository and analytical query engine for Hellenic Railways telemetry.
-"""
-
-import csv
-from datetime import datetime, timezone
-import hashlib
-import json
-import logging
-import math
 import os
-from pathlib import PurePath
-import sqlite3
-import statistics
 import threading
-from typing import Any, Dict, Generator, List, Optional, Sequence, TextIO, Tuple, Union
+from typing import Any, Dict, Generator, List, Optional, TextIO, Tuple, Union
 
+from railmon.domain import TrainPosition
+from railmon.storage.analytics import (
+    RepositoryAnalytics,
+    RepositoryAnalyticsMixin,
+    _compute_percentile,
+)
+from railmon.storage.archiver import (
+    RepositoryArchiver,
+    RepositoryArchiverMixin,
+    _compute_archive_row_digest,
+)
 from railmon.storage.db import Database
+from railmon.storage.exporters import (
+    ExportDataSource,
+    RepositoryExporters,
+    RepositoryExportersMixin,
+    _extract_in_memory_trajectory_points,
+    _sanitize_csv_cell,
+    _sanitize_csv_row,
+    _write_in_memory_csv_stream,
+    export_in_memory_csv,
+    export_in_memory_geojson,
+    sanitize_train_identifier,
+    validate_export_path,
+)
 from railmon.storage.models import (
-    BottleneckNode,
     BottleneckReport,
-    BottleneckSeverity,
     CorridorPunctualitySummary,
     DatabaseStats,
     RecordingSessionDB,
@@ -33,61 +42,59 @@ from railmon.storage.models import (
     StationDwellRecord,
     TelemetryHistoryRow,
     TripSummary,
-    canonicalize_iso_utc,
-    format_utc_iso,
-    iso_utc_now,
     normalize_end_bound,
     normalize_start_bound,
-    parse_iso_utc_datetime,
-)
-from railmon.domain import TrainPosition
-
-logger = logging.getLogger(__name__)
-
-MIN_SEGMENT_TRANSIT_SEC: float = 60.0       # Discard ~2s flip ticks, trailing flips, and GPS bounces
-MAX_SEGMENT_TRANSIT_SEC: float = 21600.0    # 6h upper sanity ceiling for inter-station transit
-NULL_SCHEDULE_TRIP_GAP_SEC: float = 3600.0  # 1h silence splits separate trips when schedule_id IS NULL
-SEGMENT_CRUISE_MIN_SPEED_KMH: float = 2.0   # Exclude stationary dwell rows from segment cruise speed
-DEFAULT_ARCHIVE_CHUNK_SIZE: int = 5000      # Bounded rows per archival transaction chunk
-SQLITE_IN_CLAUSE_CHUNK_SIZE: int = 500      # Strictly below SQLITE_MAX_VARIABLE_NUMBER (999)
-
-
-
-from railmon.storage.analytics import RepositoryAnalyticsMixin, _compute_percentile
-from railmon.storage.archiver import (
-    RepositoryArchiverMixin,
-    _compute_archive_row_digest,
-    _iter_chunks,
-)
-from railmon.storage.exporters import (
-    RepositoryExportersMixin,
-    _extract_in_memory_trajectory_points,
-    _sanitize_csv_cell,
-    _sanitize_csv_row,
-    _write_in_memory_csv_stream,
-    export_in_memory_csv,
-    export_in_memory_geojson,
-    sanitize_train_identifier,
-    validate_export_path,
 )
 from railmon.storage.repository_helpers import (
+    DEFAULT_ARCHIVE_CHUNK_SIZE,
+    MAX_SEGMENT_TRANSIT_SEC,
+    MIN_SEGMENT_TRANSIT_SEC,
+    NULL_SCHEDULE_TRIP_GAP_SEC,
+    SEGMENT_CRUISE_MIN_SPEED_KMH,
+    SQLITE_IN_CLAUSE_CHUNK_SIZE,
     _append_recorded_at_filters,
     _build_replay_observation,
     _canon_ts_sql,
     _epoch_to_iso_utc,
+    _iso_or_raw,
+    _iso_or_str,
+    _iter_chunks,
     parse_iso_to_epoch,
 )
 
-class HistoricalRepository(
-    RepositoryAnalyticsMixin,
-    RepositoryExportersMixin,
-    RepositoryArchiverMixin,
-):
+
+class HistoricalRepository:
     """High-level read/analytics/export/archive repository over SQLite WAL storage."""
 
     def __init__(self, db: Database) -> None:
-        self.db = db
-        self._segment_stats_cache: Dict[str, Tuple[float, Dict[Tuple[str, str], SegmentTransitStats]]] = {}
+        self.db: Database = db
+        self.analytics: RepositoryAnalytics = RepositoryAnalytics(db)
+        self.archiver: RepositoryArchiver = RepositoryArchiver(db)
+        self.exporters: RepositoryExporters = RepositoryExporters(self)
+
+    @property
+    def _segment_stats_cache(
+        self,
+    ) -> Dict[str, Tuple[float, Dict[Tuple[str, str], SegmentTransitStats]]]:
+        """Expose the analytics segment-stats TTL cache for compatibility inspection."""
+        return self.analytics._segment_stats_cache
+
+    @_segment_stats_cache.setter
+    def _segment_stats_cache(
+        self,
+        value: Dict[str, Tuple[float, Dict[Tuple[str, str], SegmentTransitStats]]],
+    ) -> None:
+        self.analytics._segment_stats_cache = value
+
+    @staticmethod
+    def _iso_or_str(val: Any) -> str:
+        """Normalize datetime or raw value to canonical 27-char UTC ISO-8601 string."""
+        return _iso_or_str(val)
+
+    @staticmethod
+    def _iso_or_raw(val: Any) -> Optional[str]:
+        """Normalize non-None timestamp value to canonical 27-char UTC ISO-8601 string."""
+        return _iso_or_raw(val)
 
     # -------------------------------------------------------------------------
     # 1. Telemetry Retrieval & Trajectory Replay
@@ -592,5 +599,190 @@ class HistoricalRepository(
             latest_record=str(latest) if latest is not None else None,
             wal_mode_enabled=wal_enabled,
         )
+
+    # -------------------------------------------------------------------------
+    # 3. Composed Analytics, Exporter & Archiver Forwarding Methods
+    # -------------------------------------------------------------------------
+
+    def get_corridor_punctuality(
+        self,
+        corridor: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        on_time_threshold_min: int = 5,
+    ) -> List[CorridorPunctualitySummary]:
+        """Delegate to RepositoryAnalytics.get_corridor_punctuality."""
+        return self.analytics.get_corridor_punctuality(
+            corridor=corridor,
+            start_date=start_date,
+            end_date=end_date,
+            on_time_threshold_min=on_time_threshold_min,
+        )
+
+    def get_speed_profile(
+        self,
+        train_number: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ) -> List[SpeedProfilePoint]:
+        """Delegate to RepositoryAnalytics.get_speed_profile."""
+        return self.analytics.get_speed_profile(
+            train_number=train_number,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+    def get_station_dwell_times(
+        self,
+        train_number: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        speed_threshold_kmh: float = 2.0,
+        min_dwell_sec: int = 20,
+    ) -> List[StationDwellRecord]:
+        """Delegate to RepositoryAnalytics.get_station_dwell_times."""
+        return self.analytics.get_station_dwell_times(
+            train_number=train_number,
+            start_time=start_time,
+            end_time=end_time,
+            speed_threshold_kmh=speed_threshold_kmh,
+            min_dwell_sec=min_dwell_sec,
+        )
+
+    def get_corridor_bottlenecks(
+        self,
+        corridor: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        train_type: Optional[str] = None,
+        min_trips: int = 3,
+        limit: int = 20,
+    ) -> BottleneckReport:
+        """Delegate to RepositoryAnalytics.get_corridor_bottlenecks."""
+        return self.analytics.get_corridor_bottlenecks(
+            corridor=corridor,
+            start_date=start_date,
+            end_date=end_date,
+            train_type=train_type,
+            min_trips=min_trips,
+            limit=limit,
+        )
+
+    def get_segment_transit_times(
+        self,
+        corridor: Optional[str] = None,
+        from_station: Optional[str] = None,
+        to_station: Optional[str] = None,
+        train_type: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        min_trips: int = 3,
+        limit: int = 50,
+    ) -> SegmentTransitReport:
+        """Delegate to RepositoryAnalytics.get_segment_transit_times."""
+        return self.analytics.get_segment_transit_times(
+            corridor=corridor,
+            from_station=from_station,
+            to_station=to_station,
+            train_type=train_type,
+            start_date=start_date,
+            end_date=end_date,
+            min_trips=min_trips,
+            limit=limit,
+        )
+
+    def get_segment_stats_map(
+        self,
+        corridor: Optional[str] = None,
+        ttl_seconds: float = 300.0,
+    ) -> Dict[Tuple[str, str], SegmentTransitStats]:
+        """Delegate to RepositoryAnalytics.get_segment_stats_map."""
+        return self.analytics.get_segment_stats_map(
+            corridor=corridor,
+            ttl_seconds=ttl_seconds,
+        )
+
+    def export_trip_geojson(
+        self,
+        train_number: str,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        feature_type: str = "LineString",
+    ) -> Dict[str, Any]:
+        """Delegate to RepositoryExporters.export_trip_geojson."""
+        return self.exporters.export_trip_geojson(
+            train_number=train_number,
+            start_time=start_time,
+            end_time=end_time,
+            feature_type=feature_type,
+        )
+
+    def export_csv(
+        self,
+        query_type: str,
+        target: Union[str, os.PathLike[str], TextIO],
+        params: Optional[Dict[str, Any]] = None,
+    ) -> int:
+        """Delegate to RepositoryExporters.export_csv."""
+        return self.exporters.export_csv(
+            query_type=query_type,
+            target=target,
+            params=params,
+        )
+
+    def resolve_archive_path(self, archive_path: Optional[str] = None) -> str:
+        """Delegate to RepositoryArchiver.resolve_archive_path."""
+        return self.archiver.resolve_archive_path(archive_path=archive_path)
+
+    def archive_before(
+        self,
+        cutoff_iso: str,
+        archive_path: Optional[str] = None,
+        chunk_size: int = DEFAULT_ARCHIVE_CHUNK_SIZE,
+        stop_event: Optional[threading.Event] = None,
+    ) -> int:
+        """Delegate to RepositoryArchiver.archive_before."""
+        return self.archiver.archive_before(
+            cutoff_iso=cutoff_iso,
+            archive_path=archive_path,
+            chunk_size=chunk_size,
+            stop_event=stop_event,
+        )
+
+
+__all__ = [
+    "DEFAULT_ARCHIVE_CHUNK_SIZE",
+    "MAX_SEGMENT_TRANSIT_SEC",
+    "MIN_SEGMENT_TRANSIT_SEC",
+    "NULL_SCHEDULE_TRIP_GAP_SEC",
+    "SEGMENT_CRUISE_MIN_SPEED_KMH",
+    "SQLITE_IN_CLAUSE_CHUNK_SIZE",
+    "ExportDataSource",
+    "HistoricalRepository",
+    "RepositoryAnalytics",
+    "RepositoryAnalyticsMixin",
+    "RepositoryArchiver",
+    "RepositoryArchiverMixin",
+    "RepositoryExporters",
+    "RepositoryExportersMixin",
+    "export_in_memory_csv",
+    "export_in_memory_geojson",
+    "parse_iso_to_epoch",
+    "sanitize_train_identifier",
+    "validate_export_path",
+    "_append_recorded_at_filters",
+    "_build_replay_observation",
+    "_canon_ts_sql",
+    "_compute_archive_row_digest",
+    "_compute_percentile",
+    "_epoch_to_iso_utc",
+    "_extract_in_memory_trajectory_points",
+    "_iso_or_raw",
+    "_iso_or_str",
+    "_iter_chunks",
+    "_sanitize_csv_cell",
+    "_sanitize_csv_row",
+    "_write_in_memory_csv_stream",
+]
 
 
