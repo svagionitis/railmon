@@ -6,6 +6,7 @@ from railmon.safety.conflicts import ConflictAlert, ConflictSeverity, ConflictWa
 from railmon.safety.sensor_health import SensorHealthAssessment, SensorHealthState
 from railmon.safety.speed import OverspeedSeverity, SlowOrder, SpeedEnforcementResult
 from railmon.store.listeners import (
+    ISOLATED_LISTENER_EXCEPTIONS,
     CallableTelemetryListener,
     ListenerRegistry,
     TelemetryListener,
@@ -52,6 +53,7 @@ __all__ = [
     "DEFAULT_STATION_DWELL_STALE_TIMEOUT_SEC",
     "GhostTrainRecord",
     "HistoricalBreadcrumb",
+    "ISOLATED_LISTENER_EXCEPTIONS",
     "ListenerRegistry",
     "MAX_PENDING_HISTORY_TRAINS",
     "OverspeedSeverity",

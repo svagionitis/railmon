@@ -3,7 +3,7 @@
 > **Date:** 2026-11-28  
 > **Baseline Commits Reviewed:** `1169419` (Phase 3 Architectural Decomposition & CI Gates / `P2-6`) and `53fea86` (C4 Architecture Models)  
 > **Prior Baseline:** [`codebase-architecture-review.md`](./codebase-architecture-review.md) (pre-Phase 3)  
-> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Finding `H-1` — RESOLVED via [`P1-15`](../plans/fixes/p1/p1-15-h1-split-brain-types-and-deduplication-plan.md)** (`0 DEDUP-01` findings). **Finding `H-2` — RESOLVED via [`P1-16`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md)** (`0 DEDUP-02` findings). **Finding `H-3` — RESOLVED via [`P1-17`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md)** (`0 DEDUP-03` findings; `refactor_dedup_audit.py --strict` passes with `0` total findings). Remaining open findings: **`M-1`–`M-3`, `L-1`–`L-2`**.  
+> **Governance Remediation Status:** **Section 3 (`.agents/` Governance Sync & Expansion) — RESOLVED via [`P2-7`](../plans/fixes/p2/p2-7-agents-governance-sync-and-python-standards-expansion-plan.md)** (`7` rules + `11` skills synced to `railmon/` & `bin/railmon`; `6` new Python rules & `5` new Python skills added; `25` rules / `16` skills active; `refactor_dedup_audit.py` passes `safety_ast_audit.py --strict`). **Finding `H-1` — RESOLVED via [`P1-15`](../plans/fixes/p1/p1-15-h1-split-brain-types-and-deduplication-plan.md)** (`0 DEDUP-01` findings). **Finding `H-2` — RESOLVED via [`P1-16`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md)** (`0 DEDUP-02` findings). **Finding `H-3` — RESOLVED via [`P1-17`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md)** (`0 DEDUP-03` findings; `refactor_dedup_audit.py --strict` passes with `0` total findings). **Finding `M-1` — RESOLVED via [`P2-8`](../plans/fixes/p2/p2-8-m1-telemetry-listener-fault-isolation-plan.md)** (`ISOLATED_LISTENER_EXCEPTIONS` isolates `sqlite3.Error`, `queue.Full`, `LookupError`, `ArithmeticError` while propagating `BaseException`). Remaining open findings: **`M-2`–`M-3`, `L-1`–`L-2`**.  
 > **Scope:** Full refactored `railmon/` 4-layer package hierarchy, legacy compatibility shims, packaging (`pyproject.toml`), CI workflow (`.github/workflows/ci.yml`), AST governance tooling (`scripts/check_architecture.py`, `safety_ast_audit.py`), and `.agents/rules/` + `.agents/skills/` engineering standards.
 
 ---
@@ -127,14 +127,14 @@ Worse, [`railmon/tui/renderer.py`](../../railmon/tui/renderer.py#L40-L48) import
 
 ### 2.2 Medium Priority Findings
 
-#### M-1: `TelemetryListener` Fault Isolation Misses `sqlite3.Error`
-- [`railmon/store/listeners.py`](../../railmon/store/listeners.py#L74) isolates listener exceptions via:
+#### M-1: `TelemetryListener` Fault Isolation Misses `sqlite3.Error` — **[RESOLVED in [`P2-8`](../plans/fixes/p2/p2-8-m1-telemetry-listener-fault-isolation-plan.md)]**
+- [`railmon/store/listeners.py`](../../railmon/store/listeners.py#L99) previously isolated listener exceptions via:
   ```python
   except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
   ```
-- `sqlite3.Error` inherits directly from `Exception` (not `OSError` or `RuntimeError`). A SQLite-backed listener raising `sqlite3.OperationalError` or `sqlite3.DatabaseError` will bypass fault isolation, starve all subsequent registered listeners, and crash the ingestion thread.
+- `sqlite3.Error` inherits directly from `Exception` (not `OSError` or `RuntimeError`). A SQLite-backed listener raising `sqlite3.OperationalError` or `sqlite3.DatabaseError` previously bypassed fault isolation, starved subsequent registered listeners, and crashed the ingestion thread.
 
-**Recommendation:** Explicitly include `sqlite3.Error` (or isolate with a documented `# safety: ignore[PY-MISRA-03]` logged boundary for `Exception` at the observer bus boundary so one misbehaving subscriber can never crash the producer).
+**Resolution (`P2-8`):** Defined and exported `ISOLATED_LISTENER_EXCEPTIONS` in [`railmon/store/listeners.py`](../../railmon/store/listeners.py#L22-L32) and [`railmon/store/__init__.py`](../../railmon/store/__init__.py) covering `sqlite3.Error`, `queue.Full`, `OSError`, `RuntimeError`, `ValueError`, `TypeError`, `LookupError`, `AttributeError`, and `ArithmeticError`, while allowing `BaseException` (`KeyboardInterrupt`, `SystemExit`) to propagate cleanly; verified with `TC-M1-01`–`TC-M1-03` in [`tests/test_store_listeners.py`](../../tests/test_store_listeners.py). See [`p2-8-m1-telemetry-listener-fault-isolation-plan.md`](../plans/fixes/p2/p2-8-m1-telemetry-listener-fault-isolation-plan.md).
 
 ---
 
@@ -230,4 +230,6 @@ Compared to mature Python codebases (CPython, Pydantic, FastAPI, Django, SQLAlch
    - `H-1` **`[COMPLETED in P1-15]`:** Eliminated duplicate GIS/safety definitions in `mock_engine.py`, `PAIR_*` shadows/`ZoneInfo` fallback in `renderer.py`, and cross-module duplicates (`0 DEDUP-01`).
    - `H-2` **`[COMPLETED in P1-16]`:** Wired `TUIViewState` into `TUIApp` and `TUIRenderer` and stripped the 8 TUI enums and interactive UI state from Layer 3 `railmon/store/telemetry_store.py` (`0 DEDUP-02`). See [`p1-16-h2-tui-view-state-extraction-and-wiring-plan.md`](../plans/fixes/p1/p1-16-h2-tui-view-state-extraction-and-wiring-plan.md).
    - `H-3` **`[COMPLETED in P1-17]`:** Removed duplicate `tui/data/*.json` and `tui.data` wheel packaging, unified `GeoAssetCache` on `railmon.topology.data`, and promoted `refactor_dedup_audit.py --strict` (`0` findings) to CI. See [`p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md`](../plans/fixes/p1/p1-17-h3-dual-packaged-gis-json-assets-consolidation-plan.md).
-3. **Harden Bus, Repository & AST Gates (`M-1`, `M-2`, `M-3`) — `[NEXT]`:** Add `sqlite3.Error` isolation in `listeners.py`; clean up `repository.py` imports/docstrings and type its delegates/mixins; extend `check_architecture.py` to relative imports and intra-package cycles; expand `mypy --strict` and add `black --check`, coverage floors, and `promtool` SHA-256 verification to `ci.yml`.
+3. **Harden Bus, Repository & AST Gates (`M-1`, `M-2`, `M-3`) — `[IN PROGRESS]`:**
+   - `M-1` **`[COMPLETED in P2-8]`:** Isolated `sqlite3.Error` and non-`OSError` stdlib subscriber failures in `railmon/store/listeners.py` via `ISOLATED_LISTENER_EXCEPTIONS` with `TC-M1-01`–`TC-M1-03` regression tests. See [`p2-8-m1-telemetry-listener-fault-isolation-plan.md`](../plans/fixes/p2/p2-8-m1-telemetry-listener-fault-isolation-plan.md).
+   - `M-2` / `M-3`: Clean up `repository.py` imports/docstrings and type its delegates/mixins; extend `check_architecture.py` to relative imports and intra-package cycles; expand `mypy --strict` and add `black --check`, coverage floors, and `promtool` SHA-256 verification to `ci.yml`.

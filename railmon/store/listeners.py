@@ -6,12 +6,37 @@ outside the store lock with narrowed exception isolation.
 """
 
 import logging
+import queue
+import sqlite3
 import threading
-from typing import Callable, Protocol, Sequence, Tuple, runtime_checkable
+from typing import Callable, Final, Protocol, Sequence, Tuple, Type, runtime_checkable
 
 from railmon.domain.models import TrainPosition
 
 logger = logging.getLogger("railmon.store.listeners")
+
+# Explicit fault-isolation boundary for observer fan-out.
+# Covers stdlib non-OSError subscriber failures (notably sqlite3.Error and queue.Full)
+# while allowing fatal BaseException shutdown signals (KeyboardInterrupt, SystemExit)
+# to propagate cleanly.
+ISOLATED_LISTENER_EXCEPTIONS: Final[Tuple[Type[Exception], ...]] = (
+    OSError,
+    sqlite3.Error,
+    queue.Full,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ArithmeticError,
+)
+
+__all__ = [
+    "ISOLATED_LISTENER_EXCEPTIONS",
+    "TelemetryListener",
+    "CallableTelemetryListener",
+    "ListenerRegistry",
+]
 
 
 @runtime_checkable
@@ -71,5 +96,5 @@ class ListenerRegistry:
         for listener in snapshot:
             try:
                 listener.on_positions_updated(positions)
-            except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            except ISOLATED_LISTENER_EXCEPTIONS as exc:
                 logger.warning("TelemetryListener %r raised %s: %s", listener, type(exc).__name__, exc)
