@@ -151,7 +151,7 @@ flowchart TD
 
 ---
 
-### Phase 3 — Six Integrated Dashboard Views (Zero-Dependency Vanilla JS + Canvas/SVG)
+### Phase 3 — Six Integrated Dashboard Views (Zero-Dependency Vanilla JS + Canvas/SVG) — **[COMPLETED — [`f-8-4-phase-3-six-integrated-dashboard-views-plan.md`](./f-8-4-phase-3-six-integrated-dashboard-views-plan.md)]**
 1. **View 1 — Live Map & Fleet Roster (`#map` & `#fleet`):**
    - Enhanced Leaflet map with toggleable layers: tracks (uniform or corridor-colored), stations (all / hubs / off), tunnels/bridges/signals, speed-limit zones & active TSRs, live trains, scheduled ghosts, and historical breadcrumb trails.
    - Docked searchable/sortable Fleet Roster (sort by Train ID, Speed, Delay, Corridor; filter by corridor presets or free-text search; click to fly-to & follow train).

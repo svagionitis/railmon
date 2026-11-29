@@ -109,7 +109,7 @@ class TestWebStaticShellPhase2(unittest.TestCase):
         """TC-F84-P2-04: Packaged static JS files contain zero innerHTML, document.write, or eval."""
         static_dir = REPO_ROOT / "railmon" / "http" / "web" / "static"
         js_files = sorted(static_dir.glob("*.js"))
-        self.assertEqual(len(js_files), 4)
+        self.assertEqual(len(js_files), 9)
         for js_file in js_files:
             src = js_file.read_text(encoding="utf-8")
             self.assertNotRegex(src, r"\.innerHTML\s*=", f"innerHTML sink found in {js_file.name}")
@@ -138,6 +138,38 @@ class TestWebStaticShellPhase2(unittest.TestCase):
             data = pkg_root.joinpath(fname).read_bytes()
             self.assertGreater(len(data), 100, f"Empty packaged resource: {fname}")
             self.assertEqual(cache.get_static_response(fname).status, 200)
+
+    def test_tc_f84_p3_01_phase3_view_assets_and_nonce_tags(self) -> None:
+        """TC-F84-P3-01..02: Phase 3 views.css and view_*.js are allowlisted, served, and nonce-tagged."""
+        code, hdrs, body = _http_req(self.port, "/")
+        self.assertEqual(code, 200)
+        csp = hdrs.get("Content-Security-Policy", "")
+        m = re.search(r"script-src\s+[^;]*'nonce-([^']+)'", csp)
+        self.assertIsNotNone(m)
+        assert m is not None
+        nonce = m.group(1)
+        html = body.decode("utf-8")
+        self.assertIn('href="/static/views.css"', html)
+
+        view_scripts = (
+            ("view_fleet.js", "fleet"),
+            ("view_stations.js", "stations"),
+            ("view_safety.js", "safety"),
+            ("view_analytics.js", "analytics"),
+            ("view_ops.js", "ops"),
+        )
+        for script_name, route_name in view_scripts:
+            self.assertIn(
+                f'<script src="/static/{script_name}" defer nonce="{nonce}"></script>',
+                html,
+            )
+            sc, _, sbody = _http_req(self.port, f"/static/{script_name}")
+            self.assertEqual(sc, 200)
+            self.assertIn(
+                f"registerView('{route_name}'",
+                sbody.decode("utf-8"),
+                f"{script_name} missing RailmonRouter.registerView('{route_name}', ...)",
+            )
 
 
 if __name__ == "__main__":

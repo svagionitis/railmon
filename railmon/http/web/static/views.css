@@ -1,0 +1,235 @@
+/* Railmon F-8.4 Phase 3 — Six Integrated Dashboard Views Styles */
+
+.dash-section {
+  max-width: 1380px;
+  margin: 0 auto 20px auto;
+}
+
+.dash-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-card-bg);
+}
+
+.dash-input,
+.dash-select {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-panel-bg);
+  color: var(--shell-text);
+  font-size: 12px;
+}
+
+.dash-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-nav-active-bg);
+  color: var(--shell-nav-active-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dash-btn:hover {
+  filter: brightness(1.12);
+}
+
+.dash-btn-secondary {
+  background: transparent;
+  color: var(--shell-text);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.kpi-card {
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-card-bg);
+}
+
+.kpi-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--shell-muted);
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--shell-text);
+}
+
+.dash-card {
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-card-bg);
+  margin-bottom: 16px;
+}
+
+.dash-card-title {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--shell-accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dash-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.dash-table th,
+.dash-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--shell-card-border);
+  white-space: nowrap;
+}
+
+.dash-table th {
+  color: var(--shell-muted);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.dash-table tbody tr:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.badge-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.badge-ok { background: rgba(34, 197, 94, 0.18); color: var(--shell-ok); }
+.badge-warn { background: rgba(245, 158, 11, 0.18); color: var(--shell-warn); }
+.badge-danger { background: rgba(239, 68, 68, 0.2); color: var(--shell-danger); }
+.badge-info { background: rgba(56, 189, 248, 0.18); color: var(--shell-accent); }
+.badge-muted { background: rgba(148, 163, 184, 0.16); color: var(--shell-muted); }
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.filter-pill {
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--shell-card-border);
+  background: transparent;
+  color: var(--shell-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-pill.is-active {
+  background: var(--shell-nav-active-bg);
+  color: var(--shell-nav-active-text);
+  border-color: var(--shell-accent);
+}
+
+.svg-bar-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 150px;
+}
+
+.dash-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.dash-pre {
+  max-height: 360px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--shell-card-border);
+  background: var(--shell-panel-bg);
+  color: var(--shell-text);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.6);
+  z-index: 2000;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.drawer-backdrop[hidden] {
+  display: none !important;
+}
+
+.train-drawer {
+  width: min(520px, 95vw);
+  height: 100%;
+  background: var(--shell-card-bg);
+  border-left: 1px solid var(--shell-card-border);
+  color: var(--shell-text);
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--shell-card-border);
+}
+
+.drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}

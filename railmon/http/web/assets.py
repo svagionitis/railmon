@@ -194,6 +194,7 @@ SPA_HTML_TEMPLATE = """<!DOCTYPE html>
   <title>RAILMON | Hellenic Railways Real-Time Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
   <link rel="stylesheet" href="/static/shell.css"/>
+  <link rel="stylesheet" href="/static/views.css"/>
   <style>
     :root {
       --bg-dark: #0a0e17;
@@ -1678,6 +1679,11 @@ SPA_HTML_TEMPLATE = """<!DOCTYPE html>
   <script src="/static/dom_utils.js" defer__SCRIPT_NONCE_ATTR__></script>
   <script src="/static/store.js" defer__SCRIPT_NONCE_ATTR__></script>
   <script src="/static/router.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/view_fleet.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/view_stations.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/view_safety.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/view_analytics.js" defer__SCRIPT_NONCE_ATTR__></script>
+  <script src="/static/view_ops.js" defer__SCRIPT_NONCE_ATTR__></script>
   <script src="/static/shell.js" defer__SCRIPT_NONCE_ATTR__></script>
 </body>
 </html>"""

@@ -16,9 +16,15 @@ __all__ = [
 
 STATIC_ASSET_MIME: Final[Dict[str, str]] = {
     "shell.css": "text/css; charset=utf-8",
+    "views.css": "text/css; charset=utf-8",
     "dom_utils.js": "application/javascript; charset=utf-8",
     "store.js": "application/javascript; charset=utf-8",
     "router.js": "application/javascript; charset=utf-8",
+    "view_fleet.js": "application/javascript; charset=utf-8",
+    "view_stations.js": "application/javascript; charset=utf-8",
+    "view_safety.js": "application/javascript; charset=utf-8",
+    "view_analytics.js": "application/javascript; charset=utf-8",
+    "view_ops.js": "application/javascript; charset=utf-8",
     "shell.js": "application/javascript; charset=utf-8",
 }
 
