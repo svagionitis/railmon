@@ -1,6 +1,6 @@
 # Implementation Plan — F-8.4: Unified All-Information Single-Service Web Dashboard (`railmon serve`)
 
-> **Status:** **PLANNED** (2026-11-29)  
+> **Status:** **COMPLETED** (2026-11-30)  
 > **Builds On:** [`f-8-1-embedded-zero-dependency-web-map-daemon-plan.md`](./f-8-1-embedded-zero-dependency-web-map-daemon-plan.md) (Web Map Daemon), [`f-8-2-prometheus-openmetrics-operational-exporter-plan.md`](./f-8-2-prometheus-openmetrics-operational-exporter-plan.md) (OpenMetrics), [`f-8-3-gtfs-realtime-protocol-buffer-feed-exporter-plan.md`](./f-8-3-gtfs-realtime-protocol-buffer-feed-exporter-plan.md) (GTFS-RT v2.0), [`p0-15-desktop-notification-rce-and-web-spa-xss-fix-plan.md`](../fixes/p0/p0-15-desktop-notification-rce-and-web-spa-xss-fix-plan.md) (Strict CSP & DOM XSS Hardening), and [`p2-9-m2-historical-repository-decomposition-and-lint-debt-plan.md`](../fixes/p2/p2-9-m2-historical-repository-decomposition-and-lint-debt-plan.md) (`HistoricalRepository` Typed Composition)  
 > **Target Package:** [`railmon/http/web/`](../../../railmon/http/web/) (Layer 3 — Pure Headless, Zero External Runtime Dependencies)  
 > **Relevant Standards:** [`architecture.md`](../../../.agents/rules/architecture.md), [`security-and-data-protection.md`](../../../.agents/rules/security-and-data-protection.md), [`typing-and-static-analysis.md`](../../../.agents/rules/typing-and-static-analysis.md), [`misra-autosar-python.md`](../../../.agents/rules/misra-autosar-python.md), [`diagrams-and-visual-documentation.md`](../../../.agents/rules/diagrams-and-visual-documentation.md)
@@ -175,7 +175,7 @@ flowchart TD
 
 ---
 
-### Phase 4 — Security, Performance & Comprehensive Automated Tests
+### Phase 4 — Security, Performance & Comprehensive Automated Tests — **[COMPLETED — [`f-8-4-phase-4-security-performance-and-e2e-verification-plan.md`](./f-8-4-phase-4-security-performance-and-e2e-verification-plan.md)]**
 1. **Security & Hardening Audit:**
    - Verify every new static asset route uses strict basename allowlisting (no `..` or symlink traversal).
    - Verify zero `innerHTML` sinks with untrusted API fields across all JS modules (DOM construction via `document.createElement` + `textContent`).

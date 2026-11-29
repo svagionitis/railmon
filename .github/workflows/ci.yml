@@ -62,7 +62,7 @@ jobs:
       - name: Bandit Security Scan
         run: bandit -r railmon -c pyproject.toml
       - name: Mypy Strict Type Check (Tier-1 Ratchet)
-        run: mypy --strict railmon/domain railmon/topology railmon/safety railmon/storage railmon/alerts railmon/http/base.py railmon/store/listeners.py scripts/check_architecture.py
+        run: mypy --strict railmon/domain railmon/topology railmon/safety railmon/storage railmon/alerts railmon/http/base.py railmon/http/web/boards.py railmon/http/web/live_api.py railmon/http/web/analytics_api.py railmon/http/web/static_assets.py railmon/store/listeners.py scripts/check_architecture.py
       - name: Dev Dependency Vulnerability Audit (pip-audit)
         run: pip-audit -r requirements-dev.txt
 
@@ -92,7 +92,7 @@ jobs:
             VENV_PY="/tmp/railmon-smoke-venv/bin/python"
           fi
           "$VENV_PY" -m pip install --no-deps dist/railmon-*.whl
-          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names; assert 'railmon/py.typed' in names, 'Missing PEP 561 railmon/py.typed in wheel'; assert 'railmon/http/web/static/shell.js' in names, 'Missing packaged static web assets in wheel'"
+          "$VENV_PY" -c "import glob, zipfile; w = glob.glob('dist/railmon-*.whl')[0]; names = zipfile.ZipFile(w).namelist(); assert not any(n.startswith('tui/data/') for n in names), 'Duplicate tui/data/ found in wheel'; assert 'railmon/topology/data/stations.json' in names; assert 'railmon/py.typed' in names, 'Missing PEP 561 railmon/py.typed in wheel'; assert 'railmon/http/web/static/shell.js' in names, 'Missing packaged static web assets in wheel'; assert 'railmon/http/web/static/views.css' in names and 'railmon/http/web/static/view_analytics.js' in names, 'Missing F-8.4 Phase 3 view assets in wheel'"
           cd /tmp
           "$VENV_PY" -m railmon --version
           "$VENV_PY" -m railmon --help >/dev/null
