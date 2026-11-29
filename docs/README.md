@@ -92,6 +92,8 @@ Detailed engineering plans broken down by subsystem and lifecycle phase.
 | [`f-3-4-dynamic-conformal-map-scale-bar-plan.md`](./plans/features/f-3-4-dynamic-conformal-map-scale-bar-plan.md) | Live cartographic scale bar adapting to viewport zoom and center latitude |
 | [`f-4-1-instant-in-tui-trajectory-export-plan.md`](./plans/features/f-4-1-instant-in-tui-trajectory-export-plan.md) | Instant in-TUI GeoJSON and CSV snapshot export hotkey (`e`) |
 | [`f-4-2-sqlite-historical-dvr-playback-plan.md`](./plans/features/f-4-2-sqlite-historical-dvr-playback-plan.md) | Historical DVR playback and timeline scrubbing (`--replay <db>`) |
+| [`f-8-4-unified-all-information-web-dashboard-plan.md`](./plans/features/f-8-4-unified-all-information-web-dashboard-plan.md) | `[PLANNED]` Unified all-information single-service web dashboard (`railmon serve`): 6-view SPA (Live Map & Fleet, Train Inspector & Timetables, Station Boards, Safety Watchdogs, SQLite Historical Analytics & Exports, Observability & GTFS-RT) backed by read-only REST/SSE APIs |
+| [`f-8-4-phase-1-backend-routers-and-repository-wiring-plan.md`](./plans/features/f-8-4-phase-1-backend-routers-and-repository-wiring-plan.md) | `[COMPLETED]` F-8.4 Phase 1 — Backend Architecture, Modular Routers & Read-Only Repository Wiring: headless `boards.py`, `live_api.py`, `analytics_api.py`, DI `WebScheduleCache`, read-only SQLite `HistoricalRepository` in `WebMapServer`, and `TC-F84-P1-01`–`TC-F84-P1-08` tests |
 
 ### Production Resilience & Safety Fixes (`plans/fixes/`)
 

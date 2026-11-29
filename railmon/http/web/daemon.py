@@ -2,19 +2,26 @@
 
 import errno
 import logging
+from pathlib import Path
 import signal
+import sqlite3
 import sys
 import threading
 import time
 import webbrowser
 from types import FrameType
-from typing import Callable, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 from railmon.http.base import BoundedHTTPServer, HttpLimitsConfig
 from railmon.http.web.handler import WebMapRequestHandler
+from railmon.http.web.live_api import ScheduleFetcher, WebScheduleCache
 from railmon.http.web.models import ServerConfig
 from railmon.http.web.sse import SSEBroadcaster
+from railmon.storage.db import Database
+from railmon.storage.repository import HistoricalRepository
 from railmon.store import TelemetryStore
+from railmon.topology.geometry import StationNode
+from railmon.topology.loader import load_stations
 
 logger = logging.getLogger("railmon.server.daemon")
 
@@ -28,6 +35,9 @@ class WebMapServer(BoundedHTTPServer):
         store: TelemetryStore,
         broadcaster: SSEBroadcaster,
         config: Optional[ServerConfig] = None,
+        *,
+        schedule_fetcher: Optional[ScheduleFetcher] = None,
+        repository: Optional[HistoricalRepository] = None,
     ) -> None:
         """Initialize web map server with domain state, SSE bus, and runtime config.
 
@@ -79,6 +89,16 @@ class WebMapServer(BoundedHTTPServer):
 
         self.gtfs_mapper = GtfsRtMapper()
         self.gtfs_cache = FeedCache(self.gtfs_mapper)
+
+        # Initialize F-8.4 Phase 1 unified dashboard services (stations, DI schedule cache, RO SQLite)
+        self._stations: Dict[str, StationNode] = load_stations()
+        self.schedule_cache: Optional[WebScheduleCache] = (
+            WebScheduleCache(schedule_fetcher) if schedule_fetcher is not None else None
+        )
+        self._ro_db: Optional[Database] = None
+        self.repository: Optional[HistoricalRepository] = repository
+        if self.repository is None:
+            self._init_readonly_repository()
 
         http_limits = HttpLimitsConfig.for_request_timeout(
             self.config.request_timeout_sec,
@@ -160,6 +180,19 @@ class WebMapServer(BoundedHTTPServer):
             logger.info("Serving railmon web map at %s (Press Ctrl+C to stop)", self.server_url)
             self.serve_forever()
 
+    def _init_readonly_repository(self) -> None:
+        """Attach an optional read-only HistoricalRepository if a SQLite file is configured."""
+        target_db = self.config.replay_db or self.config.db_path
+        if not target_db or not Path(target_db).is_file():
+            return
+        try:
+            self._ro_db = Database(target_db, auto_migrate=False, read_only=True)
+            self.repository = HistoricalRepository(self._ro_db)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            logger.warning("Read-only HistoricalRepository unavailable for '%s': %s", target_db, exc)
+            self._ro_db = None
+            self.repository = None
+
     def stop(self) -> None:
         """Signal graceful server shutdown and close listening sockets."""
         if self._shutdown_event.is_set():
@@ -171,6 +204,13 @@ class WebMapServer(BoundedHTTPServer):
         self.server_close()
         if self._server_thread is not None and self._server_thread.is_alive():
             self._server_thread.join(timeout=3.0)
+        if self._ro_db is not None:
+            try:
+                self._ro_db.close()
+            except (sqlite3.Error, OSError) as exc:
+                logger.warning("Error closing read-only SQLite database: %s", exc)
+            finally:
+                self._ro_db = None
         logger.info("WebMapServer stopped cleanly.")
 
     def _launch_browser_async(self, delay_sec: float = 0.5) -> None:

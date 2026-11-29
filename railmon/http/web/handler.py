@@ -1,6 +1,7 @@
 """HTTP request handler for web map SPA, JSON REST APIs, and SSE streams."""
 
 import gzip
+import hashlib
 import json
 import logging
 import math
@@ -14,8 +15,17 @@ import urllib.parse
 from railmon.http.metrics.formatter import MetricsFormatter, negotiate_metrics_format
 from railmon.http.gtfs_rt.models import GTFS_RT_VERSION, OutputFormat
 from railmon.http.gtfs_rt.server import etag_matches, resolve_gtfs_route
-from railmon.http.base import BoundedHTTPRequestHandler
+from railmon.http.base import BoundedHTTPRequestHandler, accepts_gzip, format_representation_etag
+from railmon.http.web.analytics_api import dispatch_analytics_route
 from railmon.http.web.assets import get_geojson_asset, get_spa_html
+from railmon.http.web.live_api import (
+    ApiResponse,
+    build_metrics_summary_resp,
+    build_sensor_health_resp,
+    build_slow_orders_resp,
+    build_station_board_resp,
+    build_train_schedule_resp,
+)
 from railmon.http.web.sse import SSECapacityError
 
 if TYPE_CHECKING:
@@ -130,8 +140,77 @@ class WebMapRequestHandler(BoundedHTTPRequestHandler):
         elif raw_path.startswith("/api/history/train/"):
             train_id = raw_path.split("/")[-1]
             self._handle_train_history(train_id, is_head=is_head)
+        elif self._dispatch_extended_api(raw_path, is_head=is_head):
+            return
         else:
             self._send_json_error(404, f"Endpoint '{raw_path}' not found")
+
+    def _dispatch_extended_api(self, raw_path: str, is_head: bool = False) -> bool:
+        """Dispatch F-8.4 live operational, station board, schedule, and analytics routes."""
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+
+        resp: Optional[ApiResponse] = None
+        if raw_path == "/api/sensor-health":
+            resp = build_sensor_health_resp(self.server.store, query)
+        elif raw_path == "/api/slow-orders":
+            resp = build_slow_orders_resp(self.server.store, query)
+        elif raw_path == "/api/metrics/summary":
+            resp = build_metrics_summary_resp(getattr(self.server, "metric_registry", None))
+        elif raw_path.startswith("/api/stations/") and raw_path.endswith("/board"):
+            parts = raw_path.split("/")
+            if len(parts) == 5 and parts[3]:
+                stn_id = urllib.parse.unquote(parts[3])
+                stations = getattr(self.server, "_stations", {})
+                resp = build_station_board_resp(self.server.store, stn_id, query, stations)
+        elif raw_path.startswith("/api/schedules/train/"):
+            train_num = urllib.parse.unquote(raw_path[len("/api/schedules/train/") :])
+            cache = getattr(self.server, "schedule_cache", None)
+            resp = build_train_schedule_resp(self.server.store, cache, train_num)
+        else:
+            repo = getattr(self.server, "repository", None)
+            resp = dispatch_analytics_route(repo, raw_path, query)
+
+        if resp is None:
+            return False
+        self._send_api_response(resp, is_head=is_head)
+        return True
+
+    def _send_api_response(self, resp: ApiResponse, is_head: bool = False) -> None:
+        """Send an ApiResponse with ETag/304, optional gzip compression, and security headers."""
+        body = resp.body
+        use_gzip = (
+            resp.status == 200
+            and len(body) >= 512
+            and accepts_gzip(self.headers.get("Accept-Encoding", ""))
+        )
+        wire_body = gzip.compress(body, compresslevel=5) if use_gzip else body
+        base_etag = f'"{hashlib.sha256(body).hexdigest()[:16]}"'
+        etag = format_representation_etag(base_etag, use_gzip)
+        if resp.status == 200 and etag_matches(self.headers.get("If-None-Match", ""), etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            self._add_security_headers(csp_policy=_API_CSP_POLICY)
+            self._add_cors_headers()
+            self.end_headers()
+            return
+
+        self.send_response(resp.status)
+        self.send_header("Content-Type", resp.content_type)
+        self.send_header("Content-Length", str(len(wire_body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+        for hdr_name, hdr_val in resp.extra_headers:
+            self.send_header(hdr_name, hdr_val)
+        self._add_security_headers(csp_policy=_API_CSP_POLICY)
+        self._add_cors_headers()
+        self.end_headers()
+        if not is_head:
+            self.wfile.write(wire_body)
 
     def _handle_root(self, is_head: bool = False) -> None:
         """Serve embedded single-page application dashboard HTML with strict per-request CSP."""
@@ -282,6 +361,9 @@ class WebMapRequestHandler(BoundedHTTPRequestHandler):
                 "active_http_connections": self.server.active_connections,
                 "max_http_connections": self.server.max_connections,
                 "rejected_http_connections": self.server.rejected_connections,
+                "db_available": getattr(self.server, "repository", None) is not None,
+                "schedule_fetcher_available": getattr(self.server, "schedule_cache", None)
+                is not None,
             }
         )
         payload_bytes = json.dumps(health, ensure_ascii=False).encode("utf-8")

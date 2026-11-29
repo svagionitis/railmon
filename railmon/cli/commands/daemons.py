@@ -383,6 +383,7 @@ def run_serve_mode(args: argparse.Namespace) -> int:
     worker.start()
 
     # 7. Construct Server Configuration & Instantiate Daemon
+    effective_db_path = db_path if (is_rec or (db_path and os.path.isfile(db_path))) else None
     config = ServerConfig(
         host=host,
         port=port,
@@ -390,7 +391,7 @@ def run_serve_mode(args: argparse.Namespace) -> int:
         tile_provider=tile_provider_enum,
         demo_mode=(source == TelemetrySource.DEMO),
         record_enabled=is_rec,
-        db_path=db_path if is_rec else None,
+        db_path=effective_db_path,
         replay_db=replay_db_str if source == TelemetrySource.REPLAY else None,
         replay_speed=replay_speed,
         open_browser=bool(getattr(args, "open_browser", False)),
@@ -401,12 +402,14 @@ def run_serve_mode(args: argparse.Namespace) -> int:
         allowed_hosts=allowed_hosts,
     )
 
+    sched_fetcher = _make_sched_fetcher(enrich=True, demo=(source == TelemetrySource.DEMO))
     try:
         server = WebMapServer(
             server_address=(host, port),
             store=store,
             broadcaster=broadcaster,
             config=config,
+            schedule_fetcher=sched_fetcher,
         )
     except OSError as exc:
         worker.stop()
