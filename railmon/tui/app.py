@@ -67,6 +67,7 @@ from railmon.tui.renderer import (
     compute_station_board_entries,
     normalize_station_key,
 )
+from railmon.domain.enums import AlertSeverity
 from railmon.store import (
     ConnectionStatus,
     TelemetryStore,
@@ -252,6 +253,9 @@ class TUIApp:
         self.show_help: bool = False
         self.show_timetable: bool = False
         self.timetable_scroll_offset: int = 0
+        self.show_alert_log: bool = False
+        self.alert_log_scroll_offset: int = 0
+        self.alert_log_min_severity: Optional[AlertSeverity] = None
         self._timetable_cache: Dict[str, Tuple[float, Any]] = {}
         self._timetable_loading: bool = False
         self._timetable_error: Optional[str] = None
@@ -932,6 +936,7 @@ class TUIApp:
             ord("K"): self.cycle_theme,
             ord("u"): self.toggle_ghost_trains,
             ord("U"): self.toggle_ghost_trains,
+            ord("L"): self.toggle_alert_log_modal,
             ord(" "): self.toggle_pause,
         }
         handler = action_map.get(key)
@@ -1064,6 +1069,62 @@ class TUIApp:
         self._timetable_user_scrolled = False
         self._force_redraw = True
         self._fetch_timetable_for_train(str(train_num), selected_record)
+
+    def toggle_alert_log_modal(self) -> None:
+        """Toggle the Tiered Alert History Log modal dialog (G5)."""
+        if self.input_mode == InputMode.ALERT_LOG:
+            self.show_alert_log = False
+            self.input_mode = InputMode.NORMAL
+            self._force_redraw = True
+            return
+
+        self.show_help = False
+        self.show_timetable = False
+        self.show_alert_log = True
+        self.alert_log_scroll_offset = 0
+        self.input_mode = InputMode.ALERT_LOG
+        self._force_redraw = True
+
+    def _handle_alert_log_input(self, key: int) -> bool:
+        """Handle keyboard navigation, filtering, and clearing inside ALERT_LOG modal."""
+        if key in (27, ord("q"), ord("Q"), ord("L")):
+            self.show_alert_log = False
+            self.input_mode = InputMode.NORMAL
+            self._force_redraw = True
+            return True
+
+        filter_map = {
+            ord("0"): None,
+            ord("1"): AlertSeverity.CAREFUL,
+            ord("2"): AlertSeverity.WARNING,
+            ord("3"): AlertSeverity.CRITICAL,
+        }
+        if key in filter_map:
+            self.alert_log_min_severity = filter_map[key]
+            self.alert_log_scroll_offset = 0
+            self._force_redraw = True
+            return True
+
+        if key in (ord("x"), ord("X")):
+            self.store.clear_alert_log()
+            self.alert_log_scroll_offset = 0
+            self._set_toast("[Alert history log cleared]")
+            self._force_redraw = True
+            return True
+
+        if key in (curses.KEY_UP, ord("k"), ord("K")):
+            self.alert_log_scroll_offset = max(0, self.alert_log_scroll_offset - 1)
+            self._force_redraw = True
+        elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
+            self.alert_log_scroll_offset += 1
+            self._force_redraw = True
+        elif key == getattr(curses, "KEY_PPAGE", 339):
+            self.alert_log_scroll_offset = max(0, self.alert_log_scroll_offset - 10)
+            self._force_redraw = True
+        elif key == getattr(curses, "KEY_NPAGE", 338):
+            self.alert_log_scroll_offset += 10
+            self._force_redraw = True
+        return True
 
     def _auto_scroll_to_current_stop(self) -> None:
         """Auto-adjust timetable_scroll_offset to vertically center the active calling point."""
@@ -1744,6 +1805,10 @@ class TUIApp:
         if self.input_mode == InputMode.TIMETABLE:
             return self._handle_timetable_input(key)
 
+        # In ALERT_LOG mode, route to alert history log modal handler (G5)
+        if self.input_mode == InputMode.ALERT_LOG:
+            return self._handle_alert_log_input(key)
+
         # In SEARCH mode, route to search input editor
         if self.input_mode == InputMode.SEARCH:
             return self._handle_search_input(key)
@@ -1862,6 +1927,9 @@ class TUIApp:
                     self.show_timetable,
                     self.timetable_scroll_offset,
                     self._timetable_loading,
+                    self.show_alert_log,
+                    self.alert_log_scroll_offset,
+                    self.alert_log_min_severity,
                     self.paused,
                     active_toast_msg,
                     active_toast_err,
@@ -1893,6 +1961,9 @@ class TUIApp:
                         timetable_scroll_offset=self.timetable_scroll_offset,
                         timetable_loading=self._timetable_loading,
                         timetable_error=self._timetable_error,
+                        alert_log_overlay=self.show_alert_log,
+                        alert_log_scroll_offset=self.alert_log_scroll_offset,
+                        alert_log_min_severity=self.alert_log_min_severity,
                     )
 
                     # 4b. Flush frame using double buffering (noutrefresh + doupdate)

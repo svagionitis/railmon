@@ -61,6 +61,8 @@ from railmon.tui.view_state import (
     StationLabelMode,
     TrackColorMode,
 )
+from railmon.domain.enums import AlertSeverity, severity_rank
+from railmon.domain.models import AlertLogEntry, ThresholdConfig
 from railmon.tui.theme import (
     PAIR_BORDER,
     PAIR_CONNECTED,
@@ -73,12 +75,14 @@ from railmon.tui.theme import (
     PAIR_TRACK,
     PAIR_TRAIL,
     PAIR_TRAIN_ALERT,
+    PAIR_TRAIN_CAREFUL,
     PAIR_TRAIN_FREIGHT,
     PAIR_TRAIN_HALTED,
     PAIR_TRAIN_ON_TIME,
     PAIR_TRAIN_PROAST,
     PAIR_TRAIN_WARN,
     ThemeProfile,
+    get_severity_color_pair,
     get_theme_spec,
 )
 from railmon.topology.station_names import (
@@ -412,27 +416,35 @@ def get_compass_bearing(heading: Optional[float], ascii_mode: bool = False) -> s
     return f"{heading:5.1f}{deg_sym} ({COMPASS_POINTS_16[idx]})"
 
 
-def get_delay_color_pair(delay_min: float) -> int:
-    """Determine the curses color pair for a train's delay status.
+_DEFAULT_THRESHOLDS = ThresholdConfig()
+
+
+def get_delay_color_pair(
+    delay_min: float,
+    thresholds: Optional[ThresholdConfig] = None,
+) -> int:
+    """Determine the curses color pair for a train's delay status (4-tier G5).
 
     Args:
         delay_min: Delay in minutes.
+        thresholds: Optional ThresholdConfig override.
 
     Returns:
-        Curses color pair index: ON_TIME (<=3m), WARN (4-10m), or ALERT (>10m).
+        Curses color pair index mapped from AlertSeverity (OK/CAREFUL/WARNING/CRITICAL).
     """
-    if delay_min > 10.0:
-        return PAIR_TRAIN_ALERT
-    if delay_min > 3.0:
-        return PAIR_TRAIN_WARN
-    return PAIR_TRAIN_ON_TIME
+    cfg = thresholds if thresholds is not None else _DEFAULT_THRESHOLDS
+    return get_severity_color_pair(cfg.evaluate_delay(delay_min))
 
 
-def get_train_color_pair(record: TrainRecord) -> int:
+def get_train_color_pair(
+    record: TrainRecord,
+    thresholds: Optional[ThresholdConfig] = None,
+) -> int:
     """Resolve visual color pair for a train record based on speed, delay, and service type.
 
     Args:
         record: Active TrainRecord entity.
+        thresholds: Optional ThresholdConfig override.
 
     Returns:
         Curses color pair index.
@@ -442,10 +454,10 @@ def get_train_color_pair(record: TrainRecord) -> int:
         return PAIR_TRAIN_HALTED
 
     delay = pos.delay or 0.0
-    if delay > 10.0:
-        return PAIR_TRAIN_ALERT
-    if delay > 3.0:
-        return PAIR_TRAIN_WARN
+    cfg = thresholds if thresholds is not None else _DEFAULT_THRESHOLDS
+    delay_sev = cfg.evaluate_delay(delay)
+    if delay_sev is not AlertSeverity.OK:
+        return get_severity_color_pair(delay_sev)
 
     train_type = (pos.train_type or "").upper()
     service_type = (pos.service_type or "").upper()
@@ -1471,11 +1483,48 @@ class TUIRenderer:
         # Draw recording or DVR replay status badge
         left_w = self._render_header_mode_badge(win, snapshot, left_w, width)
 
+        # Draw compact active tiered-alert badge (G5)
+        left_w = self._render_header_alert_badge(win, snapshot, left_w, width)
+
         # Draw right-aligned clock (virtual UTC clock in DVR mode, else wall-clock)
         time_str = self._format_header_clock(snapshot, width - left_w)
         time_x = width - get_string_display_width(time_str)
         if time_x > left_w:
             safe_addstr(win, 0, time_x, time_str, dim_attr, ascii_mode=self.ascii_mode)
+
+    def _render_header_alert_badge(
+        self,
+        win: Any,
+        snapshot: StateSnapshot,
+        left_w: int,
+        width: int,
+    ) -> int:
+        """Render compact active severity counts badge in the top header bar."""
+        counts = getattr(snapshot, "active_alert_counts", None) or {}
+        crit = int(counts.get(AlertSeverity.CRITICAL.value, 0))
+        warn = int(counts.get(AlertSeverity.WARNING.value, 0))
+        care = int(counts.get(AlertSeverity.CAREFUL.value, 0))
+        parts: List[str] = []
+        if crit > 0:
+            parts.append(f"CRIT:{crit}")
+        if warn > 0:
+            parts.append(f"WARN:{warn}")
+        if care > 0:
+            parts.append(f"CARE:{care}")
+        if not parts:
+            return left_w
+        badge = " [" + " ".join(parts) + "]"
+        clock_reserve = 26 if snapshot.is_replay else 12
+        if left_w + len(badge) + clock_reserve >= width:
+            return left_w
+        pair = (
+            PAIR_TRAIN_ALERT
+            if crit > 0
+            else (PAIR_TRAIN_WARN if warn > 0 else PAIR_TRAIN_CAREFUL)
+        )
+        attr = safe_color_pair(pair, curses.A_BOLD) | curses.A_BOLD
+        safe_addstr(win, 0, left_w, badge, attr, ascii_mode=self.ascii_mode)
+        return left_w + get_string_display_width(badge)
 
     def _render_map_tracks(
         self,
@@ -2955,6 +3004,7 @@ class TUIRenderer:
                 ("+ / =, - / _, Wheel", "Zoom In / Zoom Out (0.2x to 25.0x)"),
                 ("0, 1, 2, 3", "Presets (0: Greece, 1: Suburban, 2: PATHE, 3: North)"),
                 ("v / V, t / T, g / G", "Station labels / Track colors / Cycle GIS layers"),
+                ("L", "Toggle Alert History Log overlay (0-3 filter, x clear)"),
             ]),
             ("TRAIN SELECTION & TRACKING", [
                 ("Tab, n / p, Click", "Select Next / Previous or click train / station"),
@@ -3260,6 +3310,9 @@ class TUIRenderer:
         timetable_scroll_offset: int = 0,
         timetable_loading: bool = False,
         timetable_error: Optional[str] = None,
+        alert_log_overlay: bool = False,
+        alert_log_scroll_offset: int = 0,
+        alert_log_min_severity: Optional[AlertSeverity] = None,
     ) -> None:
         """Render all dashboard panes to their respective subwindow buffers.
 
@@ -3311,6 +3364,15 @@ class TUIRenderer:
 
         if help_overlay == HelpOverlay.VISIBLE and "root" in windows:
             self.render_help_modal(windows["root"], geometry.term_height, geometry.term_width)
+        elif alert_log_overlay and "root" in windows:
+            self.render_alert_log_modal(
+                windows["root"],
+                geometry.term_height,
+                geometry.term_width,
+                snapshot=snapshot,
+                scroll_offset=alert_log_scroll_offset,
+                min_severity=alert_log_min_severity,
+            )
         elif timetable_overlay and "root" in windows:
             next_stn = None
             if snapshot.selected_train and snapshot.selected_train.position:
@@ -3325,3 +3387,95 @@ class TUIRenderer:
                 error_msg=timetable_error,
                 next_station=next_stn,
             )
+
+    def render_alert_log_modal(
+        self,
+        win: Any,
+        height: int,
+        width: int,
+        snapshot: StateSnapshot,
+        scroll_offset: int = 0,
+        min_severity: Optional[AlertSeverity] = None,
+    ) -> None:
+        """Render centered Tiered Alert History Log modal overlay (G5)."""
+        if height < 8 or width < 36:
+            return
+        box_h = min(max(12, height - 4), height - 2)
+        box_w = min(max(44, width - 6), width - 2)
+        start_y = max(1, (height - box_h) // 2)
+        start_x = max(1, (width - box_w) // 2)
+
+        border_attr = safe_color_pair(PAIR_BORDER, curses.A_BOLD) | curses.A_BOLD
+        header_attr = safe_color_pair(PAIR_HEADER, curses.A_BOLD) | curses.A_BOLD
+        text_attr = safe_color_pair(PAIR_DEFAULT, curses.A_NORMAL)
+        dim_attr = safe_color_pair(PAIR_DEFAULT, curses.A_NORMAL) | curses.A_DIM
+
+        for row in range(box_h):
+            safe_addstr(win, start_y + row, start_x, " " * box_w, text_attr)
+
+        bar = "+" + "-" * (box_w - 2) + "+"
+        safe_addstr(win, start_y, start_x, bar, border_attr)
+        safe_addstr(win, start_y + box_h - 1, start_x, bar, border_attr)
+        for row in range(1, box_h - 1):
+            safe_addstr(win, start_y + row, start_x, "|", border_attr)
+            safe_addstr(win, start_y + row, start_x + box_w - 1, "|", border_attr)
+
+        filter_lbl = f"{min_severity.value}+" if min_severity is not None else "ALL"
+        title = f" ALERT HISTORY LOG [Filter: {filter_lbl}] "
+        t_x = max(start_x + 2, start_x + (box_w - len(title)) // 2)
+        safe_addstr(win, start_y, t_x, title, header_attr, max_w=box_w - 2)
+
+        min_rank = severity_rank(min_severity) if min_severity is not None else 0
+        entries: List[AlertLogEntry] = [
+            e for e in snapshot.alert_history if severity_rank(e.severity) >= min_rank
+        ]
+        visible_rows = max(1, box_h - 4)
+        max_scroll = max(0, len(entries) - visible_rows)
+        offset = max(0, min(scroll_offset, max_scroll))
+        inner_w = box_w - 4
+
+        if not entries:
+            safe_addstr(
+                win,
+                start_y + 2,
+                start_x + 2,
+                "No alert history entries match current filter.",
+                dim_attr,
+                max_w=inner_w,
+                ascii_mode=self.ascii_mode,
+            )
+        else:
+            for idx, entry in enumerate(entries[offset : offset + visible_rows]):
+                ts_str = time.strftime("%H:%M:%S", time.localtime(entry.timestamp))
+                status_tag = "ACT" if entry.is_active else "RES"
+                sev_tag = entry.severity.value[:4].ljust(4)
+                cat_tag = entry.category.value[:6].upper().ljust(6)
+                line = f"{ts_str} [{sev_tag}] [{status_tag}] {cat_tag} {entry.headline}"
+                pair = get_severity_color_pair(entry.severity)
+                row_attr = (
+                    safe_color_pair(pair, curses.A_BOLD)
+                    if entry.is_active
+                    else dim_attr
+                )
+                safe_addstr(
+                    win,
+                    start_y + 2 + idx,
+                    start_x + 2,
+                    line,
+                    row_attr,
+                    max_w=inner_w,
+                    ascii_mode=self.ascii_mode,
+                )
+
+        footer = (
+            f" {len(entries)} entries | j/k:Scroll | 0:All 1:Care+ 2:Warn+ 3:Crit | x:Clear | Esc/L:Close "
+        )
+        safe_addstr(
+            win,
+            start_y + box_h - 2,
+            start_x + 2,
+            footer,
+            dim_attr,
+            max_w=inner_w,
+            ascii_mode=self.ascii_mode,
+        )

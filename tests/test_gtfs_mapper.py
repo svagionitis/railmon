@@ -12,7 +12,7 @@ from gtfs_rt.mapper import (
 from gtfs_rt.models import (
     AlertCause,
     AlertEffect,
-    AlertSeverity,
+    GTFSAlertSeverity,
     FeedKind,
     GtfsRtConfig,
     StopIdField,
@@ -223,7 +223,7 @@ class TestGtfsMapper(unittest.TestCase):
         d_alert = by_id["al:delay:sched-50"]
         assert d_alert is not None and d_alert.header_text is not None
         self.assertEqual(d_alert.effect, AlertEffect.SIGNIFICANT_DELAYS)
-        self.assertEqual(d_alert.severity_level, AlertSeverity.SEVERE)
+        self.assertEqual(d_alert.severity_level, GTFSAlertSeverity.SEVERE)
         langs = {t.language for t in d_alert.header_text.translation}
         self.assertEqual(langs, {"el", "en"})
 

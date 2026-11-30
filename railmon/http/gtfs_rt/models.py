@@ -121,7 +121,7 @@ class AlertEffect(IntEnum):
     ACCESSIBILITY_ISSUE = 11
 
 
-class AlertSeverity(IntEnum):
+class GTFSAlertSeverity(IntEnum):
     """Alert.SeverityLevel enum (gtfs-realtime.proto)."""
 
     UNKNOWN_SEVERITY = 1
@@ -993,7 +993,7 @@ class Alert:
     url: Optional[TranslatedString] = None
     header_text: Optional[TranslatedString] = None
     description_text: Optional[TranslatedString] = None
-    severity_level: Optional[AlertSeverity] = None
+    severity_level: Optional[GTFSAlertSeverity] = None
 
     def to_proto(self) -> bytes:
         """Serialize Alert to proto2 binary bytes."""
@@ -1026,7 +1026,7 @@ class Alert:
         url: Optional[TranslatedString] = None
         header: Optional[TranslatedString] = None
         desc: Optional[TranslatedString] = None
-        sev: Optional[AlertSeverity] = None
+        sev: Optional[GTFSAlertSeverity] = None
         for fno, wt, raw in iter_wire_fields(buf):
             if fno == 1:
                 periods.append(TimeRange.from_proto(_expect_bytes(wt, raw, 1)))
@@ -1046,7 +1046,7 @@ class Alert:
                 desc = TranslatedString.from_proto(_expect_bytes(wt, raw, 11))
             elif fno == 14:
                 sev = _decode_enum(
-                    AlertSeverity, _expect_int(wt, raw, 14), AlertSeverity.UNKNOWN_SEVERITY
+                    GTFSAlertSeverity, _expect_int(wt, raw, 14), GTFSAlertSeverity.UNKNOWN_SEVERITY
                 )
         return cls(
             active_period=tuple(periods),

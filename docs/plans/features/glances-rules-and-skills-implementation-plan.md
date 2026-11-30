@@ -1,6 +1,8 @@
 # Implementation Plan: Glances-Inspired Rules & Skills
 
 > **Parent Analysis:** [`glances-inspired-rules-skills-and-features.md`](../../architecture/glances-inspired-rules-skills-and-features.md)
+> **Status:** `[COMPLETED]`
+> **Related Feature Plans:** [`g-5-tiered-thresholds-and-alert-history-log-plan.md`](./g-5-tiered-thresholds-and-alert-history-log-plan.md)
 > **Scope:** Expand `.agents/rules/` (1 updated rule, 1 new rule) and `.agents/skills/` (2 new skills). Zero changes to runtime Python code under `railmon/`.
 
 ---
@@ -10,9 +12,9 @@
 | Deliverable | Target Path | Done Criteria |
 |---|---|---|
 | Expanded communication rule | [`.agents/rules/communication.md`](../../../.agents/rules/communication.md) | Contains *Simplicity First* and *Surface Assumptions & Done Criteria* sections without duplicating existing *Minimal Scope & Diffs*. |
-| New HTTP API contract rule | `.agents/rules/http-api-contracts.md` | Covers status codes, JSON error envelopes, `HEAD`/ETag/`304`, `gzip`, CORS/Host/CSP headers, SSE framing, OpenAPI, and MCP JSON-RPC hygiene. |
-| New HTTP contract validator skill | `.agents/skills/http-api-contract-validator/SKILL.md` | Valid YAML frontmatter, concrete test commands against existing `tests/test_*http*`, `test_web_*`, `test_cli_metrics.py`, `test_gtfs_server.py`, and pass/fail criteria. |
-| New config/CLI parity skill | `.agents/skills/config-cli-parity-auditor/SKILL.md` | Valid YAML frontmatter, `CLI > Env > Config > Default` precedence checklist, secret-redaction checks, and parser test procedure. |
+| New HTTP API contract rule | [`.agents/rules/http-api-contracts.md`](../../../.agents/rules/http-api-contracts.md) | Covers status codes, JSON error envelopes, `HEAD`/ETag/`304`, `gzip`, CORS/Host/CSP headers, SSE framing, OpenAPI, and MCP JSON-RPC hygiene. |
+| New HTTP contract validator skill | [`.agents/skills/http-api-contract-validator/SKILL.md`](../../../.agents/skills/http-api-contract-validator/SKILL.md) | Valid YAML frontmatter, concrete test commands against existing `tests/test_*http*`, `test_web_*`, `test_cli_metrics.py`, `test_gtfs_server.py`, and pass/fail criteria. |
+| New config/CLI parity skill | [`.agents/skills/config-cli-parity-auditor/SKILL.md`](../../../.agents/skills/config-cli-parity-auditor/SKILL.md) | Valid YAML frontmatter, `CLI > Env > Config > Default` precedence checklist, secret-redaction checks, and parser test procedure. |
 | Documentation index & checks | [`docs/README.md`](../../README.md) | All new docs indexed; zero absolute/`file://` links across modified Markdown files. |
 
 ---

@@ -1,10 +1,16 @@
 """Layer 3 headless CoW TelemetryStore and explicit TelemetryListener bus."""
 
-from railmon.domain.enums import ConnectionStatus
-from railmon.domain.models import TrainPosition
+from railmon.domain.enums import AlertCategory, AlertSeverity, ConnectionStatus
+from railmon.domain.models import AlertLogEntry, ThresholdConfig, TrainPosition
 from railmon.safety.conflicts import ConflictAlert, ConflictSeverity, ConflictWatchdogConfig
 from railmon.safety.sensor_health import SensorHealthAssessment, SensorHealthState
 from railmon.safety.speed import OverspeedSeverity, SlowOrder, SpeedEnforcementResult
+from railmon.store.alert_log import (
+    DEFAULT_ALERT_HISTORY_MAXLEN,
+    MAX_ALERT_HISTORY_MAXLEN,
+    MIN_ALERT_HISTORY_MAXLEN,
+    AlertHistoryLog,
+)
 from railmon.store.listeners import (
     ISOLATED_LISTENER_EXCEPTIONS,
     CallableTelemetryListener,
@@ -37,6 +43,10 @@ from railmon.topology.corridors import (
 )
 
 __all__ = [
+    "AlertCategory",
+    "AlertHistoryLog",
+    "AlertLogEntry",
+    "AlertSeverity",
     "_ghost_matches_corridor",
     "_train_matches_corridor",
     "CallableTelemetryListener",
@@ -44,6 +54,7 @@ __all__ = [
     "ConflictSeverity",
     "ConflictWatchdogConfig",
     "ConnectionStatus",
+    "DEFAULT_ALERT_HISTORY_MAXLEN",
     "DEFAULT_GHOST_STALE_TIMEOUT_SEC",
     "DEFAULT_LIVE_STALE_TIMEOUT_SEC",
     "DEFAULT_MAX_TRAIL_LEN",
@@ -55,7 +66,9 @@ __all__ = [
     "HistoricalBreadcrumb",
     "ISOLATED_LISTENER_EXCEPTIONS",
     "ListenerRegistry",
+    "MAX_ALERT_HISTORY_MAXLEN",
     "MAX_PENDING_HISTORY_TRAINS",
+    "MIN_ALERT_HISTORY_MAXLEN",
     "OverspeedSeverity",
     "PENDING_HISTORY_TTL_SEC",
     "REPLAY_SPEED_MULTIPLIERS",
@@ -66,6 +79,7 @@ __all__ = [
     "TelemetryListener",
     "TelemetrySnapshot",
     "TelemetryStore",
+    "ThresholdConfig",
     "TimetableStopDTO",
     "TrainPosition",
     "TrainRecord",

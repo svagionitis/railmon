@@ -12,8 +12,15 @@ import time
 from types import MappingProxyType
 from typing import Any, Callable, Deque, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
-from railmon.domain.enums import ConnectionStatus
-from railmon.domain.models import DelayUpdate, GhostTrain, TrainHistoryPoint, TrainPosition
+from railmon.domain.enums import AlertCategory, AlertSeverity, ConnectionStatus
+from railmon.domain.models import (
+    AlertLogEntry,
+    DelayUpdate,
+    GhostTrain,
+    ThresholdConfig,
+    TrainHistoryPoint,
+    TrainPosition,
+)
 from railmon.safety.conflicts import (
     ConflictAlert,
     ConflictSeverity,
@@ -41,6 +48,7 @@ from railmon.safety.speed import (
     SpeedEnforcementResult,
     evaluate_train_speed,
 )
+from railmon.store.alert_log import DEFAULT_ALERT_HISTORY_MAXLEN, AlertHistoryLog
 from railmon.store.listeners import CallableTelemetryListener, ListenerRegistry, TelemetryListener
 from railmon.topology.geometry import GeoPoint
 from railmon.topology.infrastructure import (
@@ -257,6 +265,12 @@ class TelemetrySnapshot:
     history_hydrated_trains: int = 0
     delay_updates_applied: int = 0
     stream_event_counts: Tuple[Tuple[str, int], ...] = ()
+    alert_history: Tuple[AlertLogEntry, ...] = ()
+    active_alert_counts: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    total_alert_counts: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    alert_counts_by_sev_cat: Mapping[Tuple[str, str], int] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
 
 def _dedup_merge_breadcrumbs(
@@ -338,8 +352,14 @@ class TelemetryStore:
         stale_timeout_sec: Optional[float] = None,
         max_trail_len: int = DEFAULT_MAX_TRAIL_LEN,
         ghost_stale_timeout_sec: float = DEFAULT_GHOST_STALE_TIMEOUT_SEC,
+        threshold_config: Optional[ThresholdConfig] = None,
+        alert_history_maxlen: int = DEFAULT_ALERT_HISTORY_MAXLEN,
     ) -> None:
         self._lock = threading.RLock()
+        self._threshold_config: ThresholdConfig = (
+            threshold_config if threshold_config is not None else ThresholdConfig()
+        )
+        self._alert_log: AlertHistoryLog = AlertHistoryLog(maxlen=alert_history_maxlen)
         self._has_custom_stale_timeout: bool = stale_timeout_sec is not None
         self._stale_timeout_sec: float = (
             max(1.0, float(stale_timeout_sec))
@@ -540,6 +560,101 @@ class TelemetryStore:
                 record.trail.append(live_crumb)
             self._trains[pos.id] = record
 
+        self._sync_delay_alert(pos, ts)
+        self._sync_speed_alert(pos, speed_res, ts)
+        self._sync_sensor_alert(pos, health, ts)
+
+    def _sync_delay_alert(self, pos: TrainPosition, ts: float) -> bool:
+        """Synchronize tiered delay alert state for a train (caller holds self._lock)."""
+        delay_val = float(pos.delay) if pos.delay is not None else 0.0
+        sev = self._threshold_config.evaluate_delay(delay_val)
+        tnum = str(pos.train_number or pos.id)
+        return self._alert_log.sync_condition(
+            source_key=f"delay:{pos.id}",
+            severity=sev,
+            category=AlertCategory.DELAY,
+            headline=f"DELAY {sev.value}: Train {tnum} (+{int(round(delay_val))}m)",
+            message=f"Train {tnum} delay is {delay_val:+.1f}m.",
+            train_id=pos.id,
+            train_number=tnum,
+            now=ts,
+        )
+
+    def _sync_speed_alert(
+        self,
+        pos: TrainPosition,
+        speed_res: Optional[SpeedEnforcementResult],
+        ts: float,
+    ) -> bool:
+        """Synchronize tiered overspeed/TSR alert state for a train (caller holds self._lock)."""
+        if speed_res is None:
+            return False
+        sev = speed_res.severity.to_alert_severity()
+        tnum = str(pos.train_number or pos.id)
+        return self._alert_log.sync_condition(
+            source_key=f"speed:{pos.id}",
+            severity=sev,
+            category=AlertCategory.SPEED,
+            headline=f"SPEED {sev.value}: Train {tnum} ({speed_res.current_speed:.0f}/{speed_res.governing_limit:.0f} km/h)",
+            message=(
+                f"Train {tnum} at {speed_res.current_speed:.1f} km/h vs "
+                f"{speed_res.governing_limit:.1f} km/h limit ({speed_res.governing_name})."
+            ),
+            train_id=pos.id,
+            train_number=tnum,
+            now=ts,
+        )
+
+    def _sync_sensor_alert(
+        self,
+        pos: TrainPosition,
+        health: Optional[SensorHealthAssessment],
+        ts: float,
+    ) -> bool:
+        """Synchronize tiered sensor-health alert state for a train (caller holds self._lock)."""
+        if health is None:
+            return False
+        sev = health.alert_severity
+        tnum = str(pos.train_number or pos.id)
+        return self._alert_log.sync_condition(
+            source_key=f"sensor:{pos.id}",
+            severity=sev,
+            category=AlertCategory.SENSOR_HEALTH,
+            headline=f"SENSOR {health.state.value}: Train {tnum}",
+            message=health.description,
+            train_id=pos.id,
+            train_number=tnum,
+            now=ts,
+        )
+
+    def _sync_conflict_alerts(
+        self,
+        conflicts: Mapping[str, ConflictAlert],
+        ts: float,
+    ) -> bool:
+        """Synchronize active track conflicts into AlertHistoryLog (caller holds self._lock)."""
+        changed = False
+        active_keys: Set[str] = set()
+        for aid, alert in conflicts.items():
+            key = f"conflict:{aid}"
+            active_keys.add(key)
+            sev = alert.severity.to_alert_severity()
+            tpair = f"{alert.train_number_1}/{alert.train_number_2}"
+            if self._alert_log.sync_condition(
+                source_key=key,
+                severity=sev,
+                category=AlertCategory.CONFLICT,
+                headline=f"{alert.conflict_type.value}: {tpair} ({alert.distance_km:.2f} km)",
+                message=alert.description,
+                train_id=alert.train_id_1,
+                train_number=tpair,
+                now=ts,
+            ):
+                changed = True
+        if self._alert_log.resolve_missing_prefix("conflict:", active_keys, now=ts) > 0:
+            changed = True
+        return changed
+
     def _active_live_identifiers(self) -> Tuple[FrozenSet[str], FrozenSet[str]]:
         """Return (live_schedule_ids, live_train_numbers_upper) across active GPS trains."""
         sched_ids: Set[str] = set()
@@ -712,6 +827,7 @@ class TelemetryStore:
                     if self._delay_update_matches_live(upd, rec.position):
                         if rec.position.delay != upd.delay:
                             rec.position = replace(rec.position, delay=upd.delay)
+                            self._sync_delay_alert(rec.position, ref_now)
                             modified += 1
                 for grec in self._ghosts.values():
                     if self._delay_update_matches_ghost(upd, grec.ghost):
@@ -789,6 +905,7 @@ class TelemetryStore:
 
         self._previous_conflict_keys = new_keys
         self._active_conflicts = new_conflicts_by_id
+        self._sync_conflict_alerts(new_conflicts_by_id, now)
 
     def consume_conflict_bell(self) -> bool:
         """Atomically query and reset the edge-triggered conflict bell latch."""
@@ -1039,6 +1156,7 @@ class TelemetryStore:
             stale_set = set(stale_ids)
             for tid in stale_ids:
                 del self._trains[tid]
+                self._alert_log.resolve_for_train(tid, now=ref_now)
 
             # Clean up watched IDs for pruned trains
             self._watched_train_ids.difference_update(stale_set)
@@ -1235,10 +1353,11 @@ class TelemetryStore:
                 rec.last_moved_time = new_moved_time
                 rec.station_dwell_start = new_dwell_start
                 rec.sensor_health = health
+                if self._sync_sensor_alert(rec.position, health, ref_now):
+                    changed = True
                 if prev_state != health.state:
                     changed = True
             if changed:
-                self._telemetry_version += 1
                 self._telemetry_version += 1
 
     # ------------------------------------------------------------------
@@ -1279,6 +1398,8 @@ class TelemetryStore:
                 rec.last_moved_time = new_moved_time
                 rec.station_dwell_start = new_dwell_start
                 rec.sensor_health = health
+                if self._sync_sensor_alert(rec.position, health, ref_now):
+                    changed = True
                 if prev_state != health.state:
                     changed = True
 
@@ -1343,6 +1464,9 @@ class TelemetryStore:
             critical_conflicts, warning_conflicts, advisory_conflicts = (
                 _tally_conflicts_by_severity(self._active_conflicts)
             )
+            alert_entries, active_alert_counts, total_alert_counts, by_sev_cat = (
+                self._alert_log.snapshot()
+            )
 
             snap = TelemetrySnapshot(
                 trains=MappingProxyType(trains_copy),
@@ -1379,6 +1503,10 @@ class TelemetryStore:
                 history_hydrated_trains=self._history_hydrated_trains,
                 delay_updates_applied=self._delay_updates_applied,
                 stream_event_counts=tuple(sorted(self._stream_event_counts.items())),
+                alert_history=alert_entries,
+                active_alert_counts=MappingProxyType(active_alert_counts),
+                total_alert_counts=MappingProxyType(total_alert_counts),
+                alert_counts_by_sev_cat=MappingProxyType(by_sev_cat),
             )
             if now is None:
                 self._published_snapshot = snap
@@ -1402,6 +1530,60 @@ class TelemetryStore:
             self._history_hydrated_trains = 0
             self._delay_updates_applied = 0
             self._stream_event_counts.clear()
+            self._alert_log.clear()
+            self._telemetry_version += 1
+
+    def get_threshold_config(self) -> ThresholdConfig:
+        """Return active tiered threshold configuration (G5)."""
+        with self._lock:
+            return self._threshold_config
+
+    def set_threshold_config(self, config: ThresholdConfig) -> None:
+        """Update tiered threshold configuration and re-evaluate live delay alerts."""
+        if not isinstance(config, ThresholdConfig):
+            raise TypeError(f"Expected ThresholdConfig, got {type(config).__name__}")
+        with self._lock:
+            self._threshold_config = config
+            now_ts = time.time()
+            for rec in self._trains.values():
+                self._sync_delay_alert(rec.position, now_ts)
+            self._telemetry_version += 1
+
+    def get_alert_log(self) -> AlertHistoryLog:
+        """Return the underlying thread-safe AlertHistoryLog instance."""
+        return self._alert_log
+
+    def record_external_alert(
+        self,
+        severity: AlertSeverity,
+        category: AlertCategory,
+        headline: str,
+        message: str,
+        *,
+        source_key: str = "",
+        train_id: Optional[str] = None,
+        train_number: Optional[str] = None,
+        now: Optional[float] = None,
+    ) -> AlertLogEntry:
+        """Append a discrete external alert event (e.g., watchdog trigger) into history."""
+        with self._lock:
+            entry = self._alert_log.record_event(
+                severity=severity,
+                category=category,
+                headline=headline,
+                message=message,
+                source_key=source_key,
+                train_id=train_id,
+                train_number=train_number,
+                now=now,
+            )
+            self._telemetry_version += 1
+            return entry
+
+    def clear_alert_log(self) -> None:
+        """Clear all entries in the alert history ring buffer."""
+        with self._lock:
+            self._alert_log.clear()
             self._telemetry_version += 1
 
     def toggle_watch_train(self, train_id: str) -> bool:

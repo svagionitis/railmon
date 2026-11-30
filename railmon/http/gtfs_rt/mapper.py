@@ -24,7 +24,7 @@ from railmon.http.gtfs_rt.models import (
     Alert,
     AlertCause,
     AlertEffect,
-    AlertSeverity,
+    GTFSAlertSeverity,
     EntitySelector,
     FeedEntity,
     FeedHeader,
@@ -583,7 +583,7 @@ class GtfsRtMapper:
         evt_epoch = _pos_epoch(pos, rec.last_updated or now_ts)
         trip_desc = self._build_trip_desc(pos, evt_epoch, sched)
         tid = trip_desc.trip_id or pos.train_number
-        sev = AlertSeverity.SEVERE if pos.delay >= 30 else AlertSeverity.WARNING
+        sev = GTFSAlertSeverity.SEVERE if pos.delay >= 30 else GTFSAlertSeverity.WARNING
         route_str = f"{pos.origin or '?'} -> {pos.destination or '?'}"
 
         alert = Alert(
@@ -632,7 +632,7 @@ class GtfsRtMapper:
                 or now_ts
             )
         )
-        alert_sev = AlertSeverity.SEVERE if sev_name.upper() == "CRITICAL" else AlertSeverity.WARNING
+        alert_sev = GTFSAlertSeverity.SEVERE if sev_name.upper() == "CRITICAL" else GTFSAlertSeverity.WARNING
 
         alert = Alert(
             active_period=(TimeRange(start=detected),),
@@ -802,7 +802,7 @@ class GtfsRtMapper:
         evt_epoch = self._ghost_epoch(ghost, grec.last_updated or now_ts)
         trip_desc = self._build_ghost_trip_desc(ghost, evt_epoch, sched)
         tid = trip_desc.trip_id or ghost.train_number
-        sev = AlertSeverity.SEVERE if ghost.delay >= 30 else AlertSeverity.WARNING
+        sev = GTFSAlertSeverity.SEVERE if ghost.delay >= 30 else GTFSAlertSeverity.WARNING
         route_str = f"{ghost.origin or '?'} -> {ghost.destination or '?'}"
 
         alert = Alert(

@@ -7,6 +7,7 @@ import math
 import time
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple
 
+from railmon.domain.enums import AlertSeverity
 from railmon.topology.corridors import (
     CORRIDOR_DISPLAY_NAMES,
     DEFAULT_DOUBLE_TRACK_CORRIDORS,
@@ -33,6 +34,14 @@ class ConflictSeverity(str, Enum):
     CRITICAL = "CRITICAL"   # Imminent collision / emergency braking limit breached
     WARNING = "WARNING"     # Headway compression or opposing approach within warning horizon
     ADVISORY = "ADVISORY"   # Crossing meet or low-speed junction convergence
+
+    def to_alert_severity(self) -> AlertSeverity:
+        """Map ConflictSeverity to unified Layer 2 AlertSeverity (G5)."""
+        if self is ConflictSeverity.CRITICAL:
+            return AlertSeverity.CRITICAL
+        if self is ConflictSeverity.WARNING:
+            return AlertSeverity.WARNING
+        return AlertSeverity.CAREFUL
 
 
 class ConflictType(str, Enum):

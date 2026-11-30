@@ -50,9 +50,10 @@ PAIR_ROSTER_SELECT = 13
 PAIR_TRAIL = 14
 PAIR_STATUS_BAR = 15
 PAIR_CONNECTED = 16
+PAIR_TRAIN_CAREFUL = 17
 
 
-from railmon.domain.enums import ThemeProfile, get_next_theme
+from railmon.domain.enums import AlertSeverity, ThemeProfile, get_next_theme
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,7 @@ def build_azure_theme() -> ThemeSpec:
         PAIR_TRAIL: ColorPairDef(PAIR_TRAIL, 38, bg_def, _COLOR_GREEN, bg_def),
         PAIR_STATUS_BAR: ColorPairDef(PAIR_STATUS_BAR, 234, 252, _COLOR_BLACK, _COLOR_WHITE),
         PAIR_CONNECTED: ColorPairDef(PAIR_CONNECTED, 42, bg_def, _COLOR_GREEN, bg_def),
+        PAIR_TRAIN_CAREFUL: ColorPairDef(PAIR_TRAIN_CAREFUL, 228, bg_def, _COLOR_CYAN, bg_def),
     }
     return ThemeSpec(
         profile=ThemeProfile.AZURE,
@@ -140,6 +142,9 @@ def build_amber_theme() -> ThemeSpec:
         PAIR_STATUS_BAR: ColorPairDef(PAIR_STATUS_BAR, 232, 214, _COLOR_BLACK, _COLOR_YELLOW),
         PAIR_CONNECTED: ColorPairDef(
             PAIR_CONNECTED, 220, bg_256, _COLOR_YELLOW, bg_16, attr_override=_A_BOLD
+        ),
+        PAIR_TRAIN_CAREFUL: ColorPairDef(
+            PAIR_TRAIN_CAREFUL, 179, bg_256, _COLOR_YELLOW, bg_16
         ),
     }
     return ThemeSpec(
@@ -184,6 +189,9 @@ def build_matrix_theme() -> ThemeSpec:
         PAIR_CONNECTED: ColorPairDef(
             PAIR_CONNECTED, 82, bg_256, _COLOR_GREEN, bg_16, attr_override=_A_BOLD
         ),
+        PAIR_TRAIN_CAREFUL: ColorPairDef(
+            PAIR_TRAIN_CAREFUL, 114, bg_256, _COLOR_GREEN, bg_16, attr_override=_A_BOLD
+        ),
     }
     return ThemeSpec(
         profile=ThemeProfile.MATRIX,
@@ -221,6 +229,7 @@ def build_solarized_theme() -> ThemeSpec:
         PAIR_TRAIL: ColorPairDef(PAIR_TRAIL, 240, bg_256, _COLOR_BLUE, bg_16, attr_override=_A_DIM),
         PAIR_STATUS_BAR: ColorPairDef(PAIR_STATUS_BAR, 234, 245, _COLOR_BLACK, _COLOR_WHITE),
         PAIR_CONNECTED: ColorPairDef(PAIR_CONNECTED, 64, bg_256, _COLOR_GREEN, bg_16),
+        PAIR_TRAIN_CAREFUL: ColorPairDef(PAIR_TRAIN_CAREFUL, 136, bg_256, _COLOR_YELLOW, bg_16),
     }
     return ThemeSpec(
         profile=ThemeProfile.SOLARIZED,
@@ -288,6 +297,9 @@ def build_monochrome_theme() -> ThemeSpec:
         PAIR_CONNECTED: ColorPairDef(
             PAIR_CONNECTED, 255, bg_256, fg_white, bg_16, attr_override=_A_BOLD
         ),
+        PAIR_TRAIN_CAREFUL: ColorPairDef(
+            PAIR_TRAIN_CAREFUL, 255, bg_256, fg_white, bg_16, attr_override=_A_UNDERLINE
+        ),
     }
     return ThemeSpec(
         profile=ThemeProfile.MONOCHROME,
@@ -322,6 +334,17 @@ def get_theme_spec(profile: ThemeProfile) -> ThemeSpec:
     if not isinstance(profile, ThemeProfile):
         raise TypeError(f"Expected ThemeProfile enum, got {type(profile).__name__}: {profile}")
     return THEME_REGISTRY[profile]
+
+
+def get_severity_color_pair(severity: AlertSeverity) -> int:
+    """Map unified AlertSeverity to its corresponding curses color pair index (G5)."""
+    if severity is AlertSeverity.CRITICAL:
+        return PAIR_TRAIN_ALERT
+    if severity is AlertSeverity.WARNING:
+        return PAIR_TRAIN_WARN
+    if severity is AlertSeverity.CAREFUL:
+        return PAIR_TRAIN_CAREFUL
+    return PAIR_TRAIN_ON_TIME
 
 
 def parse_theme_name(name: Optional[str]) -> Optional[ThemeProfile]:

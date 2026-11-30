@@ -7,6 +7,7 @@ import math
 import time
 from typing import Any, Dict, Optional, Sequence, Tuple
 
+from railmon.domain.enums import AlertSeverity
 from railmon.topology.corridors import (
     TERMINAL_STATION_IDS,
     find_nearest_station_aabb,
@@ -103,6 +104,17 @@ class SensorHealthAssessment:
     def is_critical(self) -> bool:
         """True if the sensor state represents a safety anomaly (FROZEN or DROPPED)."""
         return self.state in (SensorHealthState.FROZEN, SensorHealthState.DROPPED)
+
+    @property
+    def alert_severity(self) -> AlertSeverity:
+        """Map SensorHealthState to unified Layer 2 AlertSeverity (G5)."""
+        if self.state in (SensorHealthState.FROZEN, SensorHealthState.DROPPED):
+            return AlertSeverity.CRITICAL
+        if self.state is SensorHealthState.STALE:
+            return AlertSeverity.WARNING
+        if self.state in (SensorHealthState.SIGNAL_HALT, SensorHealthState.TUNNEL_TRANSIT):
+            return AlertSeverity.CAREFUL
+        return AlertSeverity.OK
 
 
 

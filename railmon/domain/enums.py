@@ -1,7 +1,8 @@
 """Domain enumerations for railmon (Layer 2 pure stdlib)."""
 
 from enum import Enum, auto, unique
-from typing import Tuple
+from types import MappingProxyType
+from typing import Mapping, Tuple
 
 
 class TelemetrySource(Enum):
@@ -89,3 +90,42 @@ def get_next_theme(current: ThemeProfile) -> ThemeProfile:
         raise TypeError(f"Expected ThemeProfile enum, got {type(current).__name__}: {current}")
     idx = _THEME_CYCLE_ORDER.index(current)
     return _THEME_CYCLE_ORDER[(idx + 1) % len(_THEME_CYCLE_ORDER)]
+
+
+@unique
+class AlertSeverity(str, Enum):
+    """Unified Glances-inspired four-tier operational alert severity (G5)."""
+
+    OK = "OK"
+    CAREFUL = "CAREFUL"
+    WARNING = "WARNING"
+    CRITICAL = "CRITICAL"
+
+
+SEVERITY_RANK: Mapping[AlertSeverity, int] = MappingProxyType(
+    {
+        AlertSeverity.OK: 0,
+        AlertSeverity.CAREFUL: 1,
+        AlertSeverity.WARNING: 2,
+        AlertSeverity.CRITICAL: 3,
+    }
+)
+
+
+def severity_rank(severity: AlertSeverity) -> int:
+    """Return deterministic integer rank for an AlertSeverity (OK=0 .. CRITICAL=3)."""
+    if not isinstance(severity, AlertSeverity):
+        raise TypeError(f"Expected AlertSeverity enum, got {type(severity).__name__}")
+    return SEVERITY_RANK[severity]
+
+
+@unique
+class AlertCategory(str, Enum):
+    """Operational domain category for unified alert history log entries (G5)."""
+
+    DELAY = "delay"
+    CONFLICT = "conflict"
+    SENSOR_HEALTH = "sensor_health"
+    SPEED = "speed"
+    WATCHDOG = "watchdog"
+    SYSTEM = "system"

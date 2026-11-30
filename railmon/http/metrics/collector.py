@@ -431,13 +431,44 @@ class WatchdogMetricsCollector(BaseCollector):
         for corr, count in sorted(overspeed_by_corr.items()):
             fam_overspeed.add_sample(labels={"corridor": corr}, value=count)
 
+        fam_alerts_active, fam_alerts_total = self._collect_alert_families(snap)
+
         return [
             fam_conflicts_active,
             fam_conflicts_total,
             fam_freezes,
             fam_drops,
             fam_overspeed,
+            fam_alerts_active,
+            fam_alerts_total,
         ]
+
+    @staticmethod
+    def _collect_alert_families(snap: Any) -> Tuple[MetricFamily, MetricFamily]:
+        """Build OpenMetrics alert gauge and counter families from TelemetrySnapshot (G5)."""
+        fam_active = MetricFamily(
+            "railmon_alerts_active",
+            "Number of currently active tiered operational alerts by severity",
+            MetricType.GAUGE,
+        )
+        fam_total = MetricFamily(
+            "railmon_alerts",
+            "Cumulative count of tiered operational alert transitions by severity and category",
+            MetricType.COUNTER,
+        )
+        active_map = getattr(snap, "active_alert_counts", None) or {}
+        for sev in ("CAREFUL", "WARNING", "CRITICAL"):
+            fam_active.add_sample(
+                labels={"severity": sev.lower()},
+                value=int(active_map.get(sev, 0)),
+            )
+        by_sev_cat = getattr(snap, "alert_counts_by_sev_cat", None) or {}
+        for (sev_val, cat_val), count in sorted(by_sev_cat.items()):
+            fam_total.add_sample(
+                labels={"severity": str(sev_val).lower(), "category": str(cat_val).lower()},
+                value=int(count),
+            )
+        return fam_active, fam_total
 
 
 class StreamMetricsCollector(BaseCollector):

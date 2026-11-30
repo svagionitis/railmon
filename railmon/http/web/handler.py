@@ -20,6 +20,7 @@ from railmon.http.web.analytics_api import dispatch_analytics_route
 from railmon.http.web.assets import get_geojson_asset, get_spa_html
 from railmon.http.web.live_api import (
     ApiResponse,
+    build_alerts_resp,
     build_metrics_summary_resp,
     build_sensor_health_resp,
     build_slow_orders_resp,
@@ -157,6 +158,8 @@ class WebMapRequestHandler(BoundedHTTPRequestHandler):
             resp = get_static_asset_response(raw_name)
         elif raw_path == "/api/sensor-health":
             resp = build_sensor_health_resp(self.server.store, query)
+        elif raw_path == "/api/alerts":
+            resp = build_alerts_resp(self.server.store, query)
         elif raw_path == "/api/slow-orders":
             resp = build_slow_orders_resp(self.server.store, query)
         elif raw_path == "/api/metrics/summary":

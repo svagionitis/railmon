@@ -6,7 +6,7 @@ from gtfs_rt.models import (
     Alert,
     AlertCause,
     AlertEffect,
-    AlertSeverity,
+    GTFSAlertSeverity,
     CongestionLevel,
     EntitySelector,
     FeedEntity,
@@ -103,7 +103,7 @@ class TestGtfsModels(unittest.TestCase):
                 )
             ),
             description_text=TranslatedString((Translation("Signal fault near Larissa.", "en"),)),
-            severity_level=AlertSeverity.SEVERE,
+            severity_level=GTFSAlertSeverity.SEVERE,
         )
 
         feed = FeedMessage(

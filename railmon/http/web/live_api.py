@@ -10,6 +10,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
+from railmon.domain.enums import AlertCategory, AlertSeverity, severity_rank
 from railmon.http.web.boards import (
     DEFAULT_WEB_BOARD_RADIUS_KM,
     WebStationBoardEntry,
@@ -30,6 +31,7 @@ __all__ = [
     "ApiResponse",
     "ScheduleFetcher",
     "WebScheduleCache",
+    "build_alerts_resp",
     "build_metrics_summary_resp",
     "build_sensor_health_resp",
     "build_slow_orders_resp",
@@ -355,5 +357,129 @@ def build_metrics_summary_resp(metric_registry: Any) -> ApiResponse:
             "generated_at": time.time(),
             "family_count": len(families),
             "metrics": summary,
+        },
+    )
+
+
+def _parse_alert_query_params(
+    query: Mapping[str, List[str]],
+) -> Tuple[Optional[AlertSeverity], Optional[AlertCategory], bool, int, Optional[ApiResponse]]:
+    """Validate and parse GET /api/alerts query parameters."""
+    sev_raw = (query.get("severity", [""])[0] or "").strip().upper()
+    min_severity: Optional[AlertSeverity] = None
+    if sev_raw:
+        try:
+            min_severity = AlertSeverity[sev_raw]
+        except KeyError:
+            valid = [s.value for s in AlertSeverity]
+            return (
+                None,
+                None,
+                False,
+                100,
+                json_api_response(
+                    400,
+                    {
+                        "error": f"Invalid severity '{sev_raw}'. Valid: {valid}",
+                        "code": "INVALID_SEVERITY",
+                    },
+                ),
+            )
+
+    cat_raw = (query.get("category", [""])[0] or "").strip().lower()
+    category: Optional[AlertCategory] = None
+    if cat_raw:
+        matched = [c for c in AlertCategory if c.value == cat_raw]
+        if not matched:
+            valid_cats = [c.value for c in AlertCategory]
+            return (
+                None,
+                None,
+                False,
+                100,
+                json_api_response(
+                    400,
+                    {
+                        "error": f"Invalid category '{cat_raw}'. Valid: {valid_cats}",
+                        "code": "INVALID_CATEGORY",
+                    },
+                ),
+            )
+        category = matched[0]
+
+    active_raw = (query.get("active_only", ["0"])[0] or "0").strip().lower()
+    active_only = active_raw in ("1", "true", "yes")
+
+    limit_raw = (query.get("limit", ["100"])[0] or "100").strip()
+    try:
+        limit = int(limit_raw)
+    except ValueError:
+        return (
+            None,
+            None,
+            False,
+            100,
+            json_api_response(
+                400,
+                {
+                    "error": f"Invalid limit '{limit_raw}'. Must be integer in [1, 500].",
+                    "code": "INVALID_LIMIT",
+                },
+            ),
+        )
+    if limit < 1 or limit > 500:
+        return (
+            None,
+            None,
+            False,
+            100,
+            json_api_response(
+                400,
+                {
+                    "error": f"Limit {limit} out of range [1, 500].",
+                    "code": "INVALID_LIMIT",
+                },
+            ),
+        )
+    return min_severity, category, active_only, limit, None
+
+
+def build_alerts_resp(
+    store: TelemetryStore,
+    query: Mapping[str, List[str]],
+) -> ApiResponse:
+    """Build GET/HEAD /api/alerts JSON response from TelemetryStore alert history (G5)."""
+    min_severity, category, active_only, limit, err_resp = _parse_alert_query_params(query)
+    if err_resp is not None:
+        return err_resp
+
+    snapshot = store.get_snapshot()
+    min_rank = severity_rank(min_severity) if min_severity is not None else 0
+    filtered: List[Dict[str, Any]] = []
+    for entry in snapshot.alert_history:
+        if active_only and not entry.is_active:
+            continue
+        if severity_rank(entry.severity) < min_rank:
+            continue
+        if category is not None and entry.category is not category:
+            continue
+        filtered.append(entry.to_dict())
+        if len(filtered) >= limit:
+            break
+
+    active_counts = {
+        sev.value: int(snapshot.active_alert_counts.get(sev.value, 0)) for sev in AlertSeverity
+    }
+    total_counts = {
+        sev.value: int(snapshot.total_alert_counts.get(sev.value, 0)) for sev in AlertSeverity
+    }
+    return json_api_response(
+        200,
+        {
+            "generated_at": round(_safe_num(snapshot.last_stream_update), 3),
+            "active_counts": active_counts,
+            "total_counts": total_counts,
+            "total": len(filtered),
+            "alerts": filtered,
         },
     )

@@ -15,6 +15,7 @@ from tui.renderer import (
     PAIR_STATION_DIM,
     PAIR_TRACK,
     PAIR_TRAIN_ALERT,
+    PAIR_TRAIN_CAREFUL,
     PAIR_TRAIN_FREIGHT,
     PAIR_TRAIN_HALTED,
     PAIR_TRAIN_ON_TIME,
@@ -227,12 +228,14 @@ class TestFormattingAndLookups(unittest.TestCase):
         self.assertEqual(get_compass_bearing(None), "N/A")
 
     def test_delay_color_mapping(self):
-        """Verify delay classification thresholds."""
+        """Verify 4-tier G5 delay classification thresholds (OK/CAREFUL/WARNING/CRITICAL)."""
         self.assertEqual(get_delay_color_pair(0.0), PAIR_TRAIN_ON_TIME)
-        self.assertEqual(get_delay_color_pair(3.0), PAIR_TRAIN_ON_TIME)
-        self.assertEqual(get_delay_color_pair(3.1), PAIR_TRAIN_WARN)
+        self.assertEqual(get_delay_color_pair(2.9), PAIR_TRAIN_ON_TIME)
+        self.assertEqual(get_delay_color_pair(3.0), PAIR_TRAIN_CAREFUL)
+        self.assertEqual(get_delay_color_pair(9.9), PAIR_TRAIN_CAREFUL)
         self.assertEqual(get_delay_color_pair(10.0), PAIR_TRAIN_WARN)
-        self.assertEqual(get_delay_color_pair(10.1), PAIR_TRAIN_ALERT)
+        self.assertEqual(get_delay_color_pair(19.9), PAIR_TRAIN_WARN)
+        self.assertEqual(get_delay_color_pair(20.0), PAIR_TRAIN_ALERT)
         self.assertEqual(get_delay_color_pair(25.0), PAIR_TRAIN_ALERT)
 
     def test_delay_string_formatting(self):
@@ -242,28 +245,33 @@ class TestFormattingAndLookups(unittest.TestCase):
             self.assertEqual(res, expected)
 
     def test_train_color_pair_resolution(self):
-        """Verify train record color resolution based on category, speed, and delay."""
+        """Verify train record color resolution based on category, speed, and 4-tier delay."""
         # 1. Halted train
         pos_halted = create_test_position("1", train_number="1597", speed=0.0)
         rec_halted = TrainRecord(position=pos_halted)
         self.assertEqual(get_train_color_pair(rec_halted), PAIR_TRAIN_HALTED)
 
-        # 2. Major delay
-        pos_delayed = create_test_position("2", train_number="1598", speed=100.0, delay=15.0)
+        # 2. Critical delay (>= 20m)
+        pos_delayed = create_test_position("2", train_number="1598", speed=100.0, delay=22.0)
         rec_delayed = TrainRecord(position=pos_delayed)
         self.assertEqual(get_train_color_pair(rec_delayed), PAIR_TRAIN_ALERT)
 
-        # 3. Minor delay
-        pos_warn = create_test_position("3", train_number="1599", speed=100.0, delay=5.0)
+        # 3. Warning delay (10-19.9m)
+        pos_warn = create_test_position("3", train_number="1599", speed=100.0, delay=12.0)
         rec_warn = TrainRecord(position=pos_warn)
         self.assertEqual(get_train_color_pair(rec_warn), PAIR_TRAIN_WARN)
 
-        # 4. Proastiakos / Suburban
+        # 4. Careful delay (3-9.9m)
+        pos_care = create_test_position("3b", train_number="1600", speed=100.0, delay=5.0)
+        rec_care = TrainRecord(position=pos_care)
+        self.assertEqual(get_train_color_pair(rec_care), PAIR_TRAIN_CAREFUL)
+
+        # 5. Proastiakos / Suburban
         pos_proast = create_test_position("4", train_number="2232", train_type="Proastiakos", speed=90.0, delay=0.0)
         rec_proast = TrainRecord(position=pos_proast)
         self.assertEqual(get_train_color_pair(rec_proast), PAIR_TRAIN_PROAST)
 
-        # 5. Freight
+        # 6. Freight
         pos_freight = create_test_position("5", train_number="80500", train_type="Freight", speed=70.0, delay=0.0)
         rec_freight = TrainRecord(position=pos_freight)
         self.assertEqual(get_train_color_pair(rec_freight), PAIR_TRAIN_FREIGHT)

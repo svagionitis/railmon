@@ -2,6 +2,9 @@
 
 from railmon.domain._version import __author__, __version__
 from railmon.domain.enums import (
+    SEVERITY_RANK,
+    AlertCategory,
+    AlertSeverity,
     ConnectionStatus,
     DeadbandFilterMode,
     GlyphMode,
@@ -11,6 +14,7 @@ from railmon.domain.enums import (
     TelemetrySource,
     ThemeProfile,
     get_next_theme,
+    severity_rank,
 )
 from railmon.domain.logging import (
     BACKUP_COUNT,
@@ -30,11 +34,13 @@ from railmon.domain.models import (
     MAX_SSE_FRAME_BYTES,
     MAX_VALID_DELAY_MIN,
     MIN_VALID_DELAY_MIN,
+    AlertLogEntry,
     CabStreamInfo,
     DelayUpdate,
     GhostTrain,
     RailwayAPIError,
     SSEFrame,
+    ThresholdConfig,
     TrainHistoryPoint,
     TrainPosition,
     _parse_iso_utc_epoch,
@@ -43,11 +49,15 @@ from railmon.domain.models import (
     _safe_optional_float,
     _safe_optional_int,
     _safe_optional_str,
+    evaluate_threshold,
 )
 from railmon.domain.timezone import ATHENS_TZ, AthensFallbackTZ, get_athens_tz
 
 __all__ = [
     "ATHENS_TZ",
+    "AlertCategory",
+    "AlertLogEntry",
+    "AlertSeverity",
     "AthensFallbackTZ",
     "BACKUP_COUNT",
     "CabStreamInfo",
@@ -68,10 +78,12 @@ __all__ = [
     "OutputVerbosity",
     "RailwayAPIError",
     "RecordingMode",
+    "SEVERITY_RANK",
     "SSEEventType",
     "SSEFrame",
     "TelemetrySource",
     "ThemeProfile",
+    "ThresholdConfig",
     "TrainHistoryPoint",
     "TrainPosition",
     "__author__",
@@ -83,10 +95,12 @@ __all__ = [
     "_safe_optional_float",
     "_safe_optional_int",
     "_safe_optional_str",
+    "evaluate_threshold",
     "get_athens_tz",
     "get_next_theme",
     "install_signal_handlers",
     "is_tty_supported",
     "resolve_default_log_path",
     "setup_logging",
+    "severity_rank",
 ]

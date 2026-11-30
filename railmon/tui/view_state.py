@@ -13,10 +13,24 @@ invalidates headless `telemetry_version` (GTFS-RT / WebMap ETags).
 from dataclasses import dataclass, field
 from enum import Enum, auto
 import threading
+from types import MappingProxyType
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
-from railmon.domain.enums import ConnectionStatus, ThemeProfile, get_next_theme
-from railmon.domain.models import DelayUpdate, GhostTrain, TrainHistoryPoint, TrainPosition
+from railmon.domain.enums import (
+    AlertCategory,
+    AlertSeverity,
+    ConnectionStatus,
+    ThemeProfile,
+    get_next_theme,
+)
+from railmon.domain.models import (
+    AlertLogEntry,
+    DelayUpdate,
+    GhostTrain,
+    ThresholdConfig,
+    TrainHistoryPoint,
+    TrainPosition,
+)
 from railmon.safety.conflicts import ConflictAlert, ConflictWatchdogConfig
 from railmon.safety.sensor_health import SensorHealthAssessment
 from railmon.safety.speed import CorridorSpeedRule, SlowOrder, SpeedEnforcementResult
@@ -43,6 +57,7 @@ class InputMode(Enum):
     SEARCH = auto()  # Interactive live filter text input in status bar
     HELP = auto()  # Fullscreen keybinding reference dialog overlay
     TIMETABLE = auto()  # Intermediate Stop & Timetable Modal Overlay (F-6.2)
+    ALERT_LOG = auto()  # Tiered Alert History Log Modal Overlay (G5)
 
 
 class RosterSortMode(Enum):
@@ -156,6 +171,9 @@ class StateSnapshot:
     delay_updates_applied: int = 0
     stream_event_counts: Tuple[Tuple[str, int], ...] = ()
     telemetry_version: int = 0
+    alert_history: Tuple[AlertLogEntry, ...] = ()
+    active_alert_counts: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    total_alert_counts: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
 
 
 def _natural_sort_key(rec: TrainRecord) -> Tuple[int, str, str, str]:
@@ -499,6 +517,9 @@ class TUIViewState:
                 history_hydrated_trains=telemetry_snap.history_hydrated_trains,
                 delay_updates_applied=telemetry_snap.delay_updates_applied,
                 stream_event_counts=telemetry_snap.stream_event_counts,
+                alert_history=telemetry_snap.alert_history,
+                active_alert_counts=telemetry_snap.active_alert_counts,
+                total_alert_counts=telemetry_snap.total_alert_counts,
             )
             self._cached_key = cache_key
             self._cached_snapshot = snap
@@ -1221,6 +1242,38 @@ class TrainStateStore:
 
     def toggle_ghost_visibility(self) -> GhostVisibilityMode:
         return self.view_state.toggle_ghost_visibility(self.telemetry_store.get_snapshot())
+
+    def get_threshold_config(self) -> ThresholdConfig:
+        return self.telemetry_store.get_threshold_config()
+
+    def set_threshold_config(self, config: ThresholdConfig) -> None:
+        self.telemetry_store.set_threshold_config(config)
+
+    def clear_alert_log(self) -> None:
+        self.telemetry_store.clear_alert_log()
+
+    def record_external_alert(
+        self,
+        severity: AlertSeverity,
+        category: AlertCategory,
+        headline: str,
+        message: str,
+        *,
+        source_key: str = "",
+        train_id: Optional[str] = None,
+        train_number: Optional[str] = None,
+        now: Optional[float] = None,
+    ) -> AlertLogEntry:
+        return self.telemetry_store.record_external_alert(
+            severity=severity,
+            category=category,
+            headline=headline,
+            message=message,
+            source_key=source_key,
+            train_id=train_id,
+            train_number=train_number,
+            now=now,
+        )
 
     # Preserve private attribute compatibility for white-box tests accessing store._trains etc.
     @property

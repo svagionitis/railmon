@@ -7,6 +7,7 @@ import logging
 import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
+from railmon.domain.enums import AlertSeverity
 from railmon.topology.corridors import (
     AMBIGUOUS_CORRIDOR_FAMILIES,
     _disambiguate_corridor_by_route_metadata,
@@ -43,6 +44,16 @@ class OverspeedSeverity(Enum):
     ADVISORY = auto()        # Minor speed threshold margin (0.0 <= delta < 10.0 km/h)
     OVERSPEED = auto()       # General line speed exceedance (delta >= 10.0 km/h)
     TSR_VIOLATION = auto()   # Critical Slow-Order exceedance (delta >= 5.0 km/h in TSR zone)
+
+    def to_alert_severity(self) -> AlertSeverity:
+        """Map OverspeedSeverity to unified Layer 2 AlertSeverity (G5)."""
+        if self is OverspeedSeverity.TSR_VIOLATION:
+            return AlertSeverity.CRITICAL
+        if self is OverspeedSeverity.OVERSPEED:
+            return AlertSeverity.WARNING
+        if self is OverspeedSeverity.ADVISORY:
+            return AlertSeverity.CAREFUL
+        return AlertSeverity.OK
 
 
 @dataclass(frozen=True)

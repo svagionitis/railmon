@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import math
 from typing import Any, Dict, Optional, Tuple
 
-from railmon.domain.enums import SSEEventType
+from railmon.domain.enums import AlertCategory, AlertSeverity, SSEEventType
 
 MAX_SSE_FRAME_BYTES: int = 4 * 1024 * 1024  # 4 MiB hard cap per SSE frame (PY-MISRA-02)
 MAX_HISTORY_TRAINS_PER_FRAME: int = 500
@@ -447,3 +447,148 @@ class SSEFrame:
     delays: Tuple[DelayUpdate, ...] = ()
     error_message: Optional[str] = None
     received_at: float = 0.0
+
+
+def _validate_threshold_triple(
+    name: str,
+    careful: float,
+    warning: float,
+    critical: float,
+) -> None:
+    """Validate that a threshold triple is finite and monotonically non-decreasing."""
+    vals = (careful, warning, critical)
+    for val in vals:
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            raise ValueError(f"Threshold '{name}' values must be finite numbers, got {vals!r}")
+    if not (careful <= warning <= critical):
+        raise ValueError(
+            f"Threshold '{name}' must satisfy careful <= warning <= critical, got {vals!r}"
+        )
+
+
+def evaluate_threshold(
+    value: float,
+    careful: float,
+    warning: float,
+    critical: float,
+) -> AlertSeverity:
+    """Classify a numeric metric into OK, CAREFUL, WARNING, or CRITICAL."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return AlertSeverity.OK
+    val = float(value)
+    if val >= critical:
+        return AlertSeverity.CRITICAL
+    if val >= warning:
+        return AlertSeverity.WARNING
+    if val >= careful:
+        return AlertSeverity.CAREFUL
+    return AlertSeverity.OK
+
+
+@dataclass(frozen=True)
+class ThresholdConfig:
+    """Immutable tiered threshold configuration for operational alerts (G5)."""
+
+    delay_careful_min: float = 3.0
+    delay_warning_min: float = 10.0
+    delay_critical_min: float = 20.0
+    stale_careful_sec: float = 30.0
+    stale_warning_sec: float = 90.0
+    stale_critical_sec: float = 180.0
+    overspeed_careful_kmh: float = 0.0
+    overspeed_warning_kmh: float = 10.0
+    overspeed_critical_kmh: float = 20.0
+
+    def __post_init__(self) -> None:
+        _validate_threshold_triple(
+            "delay_min",
+            self.delay_careful_min,
+            self.delay_warning_min,
+            self.delay_critical_min,
+        )
+        _validate_threshold_triple(
+            "stale_sec",
+            self.stale_careful_sec,
+            self.stale_warning_sec,
+            self.stale_critical_sec,
+        )
+        _validate_threshold_triple(
+            "overspeed_kmh",
+            self.overspeed_careful_kmh,
+            self.overspeed_warning_kmh,
+            self.overspeed_critical_kmh,
+        )
+
+    def evaluate_delay(self, delay_min: float) -> AlertSeverity:
+        """Evaluate delay in minutes against tiered delay thresholds."""
+        return evaluate_threshold(
+            delay_min,
+            self.delay_careful_min,
+            self.delay_warning_min,
+            self.delay_critical_min,
+        )
+
+    def evaluate_stale(self, elapsed_sec: float) -> AlertSeverity:
+        """Evaluate telemetry silence age in seconds against tiered stale thresholds."""
+        return evaluate_threshold(
+            elapsed_sec,
+            self.stale_careful_sec,
+            self.stale_warning_sec,
+            self.stale_critical_sec,
+        )
+
+    def evaluate_overspeed(self, delta_kmh: float) -> AlertSeverity:
+        """Evaluate speed exceedance in km/h above limit against tiered thresholds."""
+        return evaluate_threshold(
+            delta_kmh,
+            self.overspeed_careful_kmh,
+            self.overspeed_warning_kmh,
+            self.overspeed_critical_kmh,
+        )
+
+
+@dataclass(frozen=True)
+class AlertLogEntry:
+    """Immutable alert transition record stored in AlertHistoryLog (G5)."""
+
+    entry_id: int
+    timestamp: float
+    severity: AlertSeverity
+    category: AlertCategory
+    source_key: str
+    headline: str
+    message: str
+    train_id: Optional[str] = None
+    train_number: Optional[str] = None
+    previous_severity: Optional[AlertSeverity] = None
+    resolved_at: Optional[float] = None
+
+    @property
+    def is_active(self) -> bool:
+        """True while the alert condition has not yet resolved."""
+        return self.resolved_at is None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Serialize alert entry to a strict RFC 8259 JSON-compatible dictionary."""
+        ts = float(self.timestamp) if math.isfinite(self.timestamp) else 0.0
+        res = (
+            round(float(self.resolved_at), 3)
+            if self.resolved_at is not None and math.isfinite(self.resolved_at)
+            else None
+        )
+        return {
+            "entry_id": int(self.entry_id),
+            "timestamp": round(ts, 3),
+            "severity": self.severity.value,
+            "category": self.category.value,
+            "source_key": self.source_key,
+            "train_id": self.train_id,
+            "train_number": self.train_number,
+            "headline": self.headline,
+            "message": self.message,
+            "previous_severity": (
+                self.previous_severity.value if self.previous_severity is not None else None
+            ),
+            "resolved_at": res,
+            "is_active": self.is_active,
+        }

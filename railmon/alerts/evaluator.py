@@ -11,6 +11,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from railmon.domain.enums import AlertSeverity
 from railmon.topology.geometry import GeoPoint, StationNode, haversine_distance, haversine_distance_km
 from railmon.topology.loader import load_stations, resolve_station_for_cli
 
@@ -29,6 +30,20 @@ class WatchTriggerType(str, Enum):
     SENSOR_FROZEN = "sensor_frozen"
     CONFLICT_CRITICAL = "conflict_critical"
     CONFLICT_WARNING = "conflict_warning"
+
+    def to_alert_severity(self) -> AlertSeverity:
+        """Map WatchTriggerType to unified Layer 2 AlertSeverity (G5)."""
+        if self in (
+            WatchTriggerType.CONFLICT_CRITICAL,
+            WatchTriggerType.TELEMETRY_LOST,
+            WatchTriggerType.SENSOR_FROZEN,
+        ):
+            return AlertSeverity.CRITICAL
+        if self in (WatchTriggerType.CONFLICT_WARNING, WatchTriggerType.DELAY_INCREASE):
+            return AlertSeverity.WARNING
+        if self in (WatchTriggerType.PROXIMITY_DISTANCE, WatchTriggerType.PROXIMITY_ETA):
+            return AlertSeverity.CAREFUL
+        return AlertSeverity.OK
 
 
 class NotificationChannel(str, Enum):
@@ -110,6 +125,14 @@ class WatchAlertEvent:
     destination_name: Optional[str] = None
     current_lat: Optional[float] = None
     current_lng: Optional[float] = None
+    severity: Optional[AlertSeverity] = None
+
+    @property
+    def resolved_severity(self) -> AlertSeverity:
+        """Return explicit severity or derive deterministically from trigger_type."""
+        if self.severity is not None:
+            return self.severity
+        return self.trigger_type.to_alert_severity()
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialize event to a JSON-compatible dictionary."""
@@ -117,6 +140,7 @@ class WatchAlertEvent:
             "timestamp": self.timestamp,
             "train_number": self.train_number,
             "trigger_type": self.trigger_type.value,
+            "severity": self.resolved_severity.value,
             "headline": self.headline,
             "message": self.message,
             "current_speed_kmh": round(self.current_speed_kmh, 1),

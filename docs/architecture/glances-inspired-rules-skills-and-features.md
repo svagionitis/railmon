@@ -29,7 +29,7 @@ Glances is a Python curses/web monitoring tool supporting:
 
 ## 2. Governance Gap Analysis vs. `railmon`
 
-`railmon` currently maintains **25 rules** in [`.agents/rules/`](../../.agents/rules/) and **16 skills** in [`.agents/skills/`](../../.agents/skills/).
+`railmon` maintained **25 rules** in [`.agents/rules/`](../../.agents/rules/) and **16 skills** in [`.agents/skills/`](../../.agents/skills/) at audit time; following completion of [`glances-rules-and-skills-implementation-plan.md`](../plans/features/glances-rules-and-skills-implementation-plan.md), governance coverage expanded to **26 rules** and **18 skills**.
 
 ```text
 +----------------------------------+------------------------------+-------------------------------------+
@@ -71,23 +71,23 @@ flowchart LR
     G3 --> S2
 ```
 
-### 2.1 Proposed Rules
+### 2.1 Proposed Rules (`[COMPLETED]`)
 1. **Expand [`.agents/rules/communication.md`](../../.agents/rules/communication.md):**
    - Add **Simplicity First**: forbid speculative abstractions, premature generalization, or unrequested configurability.
    - Add **Surface Assumptions & Verifiable Done Criteria**: state key assumptions/trade-offs before editing and list explicit verification commands/assertions before execution.
-2. **Add `.agents/rules/http-api-contracts.md`:**
+2. **Add [`.agents/rules/http-api-contracts.md`](../../.agents/rules/http-api-contracts.md):**
    - Governs [`railmon/http/`](../../railmon/http/) (`web/`, `metrics/`, `gtfs_rt/`, and future MCP endpoints).
    - Standardizes HTTP status codes, JSON error envelopes, `HEAD`/ETag/`304` parity, `gzip` negotiation, CORS/Host/CSP security headers, SSE heartbeat/teardown framing, and OpenAPI schema parity.
 
-### 2.2 Proposed Skills
-1. **`http-api-contract-validator`** (`.agents/skills/http-api-contract-validator/SKILL.md`):
+### 2.2 Proposed Skills (`[COMPLETED]`)
+1. **[`http-api-contract-validator`](../../.agents/skills/http-api-contract-validator/SKILL.md)** (`.agents/skills/http-api-contract-validator/SKILL.md`):
    - Validates HTTP/SSE/exporter contracts across [`railmon/http/web/handler.py`](../../railmon/http/web/handler.py), [`railmon/http/metrics/server.py`](../../railmon/http/metrics/server.py), and [`railmon/http/gtfs_rt/server.py`](../../railmon/http/gtfs_rt/server.py).
    - Runs targeted contract, security, and boundary suites ([`tests/test_web_dashboard_api.py`](../../tests/test_web_dashboard_api.py), [`tests/test_http_host_cors.py`](../../tests/test_http_host_cors.py), [`tests/test_http_bounds.py`](../../tests/test_http_bounds.py), [`tests/test_web_security_hardening.py`](../../tests/test_web_security_hardening.py), [`tests/test_cli_metrics.py`](../../tests/test_cli_metrics.py), [`tests/test_gtfs_server.py`](../../tests/test_gtfs_server.py)).
-2. **`config-cli-parity-auditor`** (`.agents/skills/config-cli-parity-auditor/SKILL.md`):
+2. **[`config-cli-parity-auditor`](../../.agents/skills/config-cli-parity-auditor/SKILL.md)** (`.agents/skills/config-cli-parity-auditor/SKILL.md`):
    - Activated alongside configuration-file support.
    - Verifies strict precedence (`CLI > Env > Config File > Default`), unknown-key rejection, secret redaction in logs/diagnostics, and parser parity in [`railmon/cli/parser.py`](../../railmon/cli/parser.py).
 
-See the phased execution plan in [`glances-rules-and-skills-implementation-plan.md`](../plans/features/glances-rules-and-skills-implementation-plan.md).
+See the completed phased execution plan in [`glances-rules-and-skills-implementation-plan.md`](../plans/features/glances-rules-and-skills-implementation-plan.md).
 
 ---
 
@@ -122,18 +122,18 @@ flowchart TD
 ```
 
 ```text
-+----+--------------------------------------+----------+-------------+----------------------------------------+
-| ID | Feature                              | Priority | Layer(s)    | Stdlib Implementation                  |
-+----+--------------------------------------+----------+-------------+----------------------------------------+
-| G1 | User Config File (railmon.conf / -C) | High     | L2, L4      | configparser + XDG/AppData paths       |
-| G2 | Embedded MCP Server (--enable-mcp)   | High     | L4          | JSON-RPC 2.0 over stdio / http.server  |
-| G3 | Client/Server TUI (--client URL)     | High     | L3, L4      | urllib SSE client -> railmon serve hub |
-| G4 | One-Shot Field Queries (query)       | High     | L4          | csv / json / tsv over TelemetryStore   |
-| G5 | Tiered Thresholds + Alert Log Panel  | Med-High | L2, L3, L4  | Enum + bounded deque + TUI/Web panel   |
-| G6 | Diagnostics Command (railmon doctor) | Medium   | L4          | sys/locale/curses/sqlite3/urllib probe |
-| G7 | OpenAPI Spec (/openapi.json)         | Medium   | L4          | Static/generated schema in handler.py  |
-| G8 | Light Theme & --compact TUI Mode     | Low-Med  | L2, L4      | ThemeProfile.LIGHT + single-pane flag  |
-+----+--------------------------------------+----------+-------------+----------------------------------------+
++----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
+| ID | Feature                              | Priority | Layer(s)    | Status    | Stdlib Implementation                  |
++----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
+| G1 | User Config File (railmon.conf / -C) | High     | L2, L4      | Candidate | configparser + XDG/AppData paths       |
+| G2 | Embedded MCP Server (--enable-mcp)   | High     | L4          | Candidate | JSON-RPC 2.0 over stdio / http.server  |
+| G3 | Client/Server TUI (--client URL)     | High     | L3, L4      | Candidate | urllib SSE client -> railmon serve hub |
+| G4 | One-Shot Field Queries (query)       | High     | L4          | Candidate | csv / json / tsv over TelemetryStore   |
+| G5 | Tiered Thresholds + Alert Log Panel  | Med-High | L2, L3, L4  | COMPLETED | Enum + bounded deque + TUI/Web panel   |
+| G6 | Diagnostics Command (railmon doctor) | Medium   | L4          | Candidate | sys/locale/curses/sqlite3/urllib probe |
+| G7 | OpenAPI Spec (/openapi.json)         | Medium   | L4          | Candidate | Static/generated schema in handler.py  |
+| G8 | Light Theme & --compact TUI Mode     | Low-Med  | L2, L4      | Candidate | ThemeProfile.LIGHT + single-pane flag  |
++----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
 ```
 
 ### G1. User Configuration File (`railmon.conf`, `-C/--config`)
@@ -152,9 +152,10 @@ flowchart TD
 - **Problem:** Shell pipelines, `tmux` status lines, Waybar/Polybar widgets, and cron scripts require concise field extraction rather than full tables or verbose JSON.
 - **Design:** Add `railmon query [TRAIN_ID] --fields train_id,speed,delay --format csv|json|tsv --once` (or `--interval N`) reading from live SSE, `--client`, or `--demo`.
 
-### G5. Tiered Thresholds (`OK`/`CAREFUL`/`WARNING`/`CRITICAL`) & Alert History Log
+### G5. Tiered Thresholds (`OK`/`CAREFUL`/`WARNING`/`CRITICAL`) & Alert History Log (`[COMPLETED]`)
 - **Problem:** Alert severities and thresholds are split across [`railmon/alerts/evaluator.py`](../../railmon/alerts/evaluator.py), [`railmon/safety/`](../../railmon/safety/), and TUI color pairs with no persistent in-UI alert history log.
-- **Design:** Unify severity tiers in [`railmon/domain/enums.py`](../../railmon/domain/enums.py), maintain a bounded alert ring buffer in `TelemetryStore`, and render a toggleable alert history panel in TUI and Web UI. Any future external action hooks must enforce strict allowlists per [`.agents/rules/security-and-data-protection.md`](../../.agents/rules/security-and-data-protection.md).
+- **Design:** Unify severity tiers in [`railmon/domain/enums.py`](../../railmon/domain/enums.py) (`AlertSeverity`, `AlertCategory`) and [`railmon/domain/models.py`](../../railmon/domain/models.py) (`ThresholdConfig`, `AlertLogEntry`), maintain a bounded, transition-deduplicated alert ring buffer (`AlertHistoryLog`) in `railmon/store/alert_log.py` composed into `TelemetryStore`, and render toggleable alert history views in both the TUI (`L` hotkey modal + `PAIR_TRAIN_CAREFUL`) and Web UI (`GET`/`HEAD` `/api/alerts` + Safety Center card). Any future external action hooks must enforce strict allowlists per [`.agents/rules/security-and-data-protection.md`](../../.agents/rules/security-and-data-protection.md).
+- **Implementation Plan:** [`g-5-tiered-thresholds-and-alert-history-log-plan.md`](../plans/features/g-5-tiered-thresholds-and-alert-history-log-plan.md)
 
 ### G6. Diagnostic Report Command (`railmon doctor`)
 - **Problem:** Environment bugs (missing `python3-curses`, non-UTF-8 locales, Braille font issues, SQLite WAL locks, upstream TLS/SSE reachability) require manual triage.
