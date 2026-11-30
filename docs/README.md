@@ -38,6 +38,7 @@ Core architectural blueprints, reverse-engineering analyses of `railway.gov.gr`,
 | [`codebase-architecture-review.md`](./architecture/codebase-architecture-review.md) | Full senior engineering & architecture review (post-F-6–F-10), dependency graphs, P0–P3 findings & remediation roadmap |
 | [`post-refactoring-engineering-and-governance-review.md`](./architecture/post-refactoring-engineering-and-governance-review.md) | Post-Phase 3 senior Python engineering & architecture review, remaining duplication/CI findings, and `.agents/` rules/skills audit |
 | [`tui-feature-enhancements.md`](./architecture/tui-feature-enhancements.md) | Master specification and requirements for interactive Curses TUI feature enhancements |
+| [`glances-inspired-rules-skills-and-features.md`](./architecture/glances-inspired-rules-skills-and-features.md) | Comparative audit of `nicolargo/glances` rules, skills, and zero-dependency feature candidates for `railmon` |
 
 ---
 
@@ -97,6 +98,7 @@ Detailed engineering plans broken down by subsystem and lifecycle phase.
 | [`f-8-4-phase-2-static-assets-and-csp-frontend-shell-plan.md`](./plans/features/f-8-4-phase-2-static-assets-and-csp-frontend-shell-plan.md) | `[COMPLETED]` F-8.4 Phase 2 — Modular Packaged Static Assets & CSP-Safe Frontend Shell: allowlisted `static_assets.py`, packaged `railmon/http/web/static/` (`shell.css`, `dom_utils.js`, `store.js`, `router.js`, `shell.js`), nonce-CSP 6-tab shell, wheel packaging, and `TC-F84-P2-01`–`TC-F84-P2-06` tests |
 | [`f-8-4-phase-3-six-integrated-dashboard-views-plan.md`](./plans/features/f-8-4-phase-3-six-integrated-dashboard-views-plan.md) | `[COMPLETED]` F-8.4 Phase 3 — Six Integrated Dashboard Views (Zero-Dependency Vanilla JS + Pure SVG): `views.css`, `view_fleet.js` (+ timetable/export drawer), `view_stations.js`, `view_safety.js`, `view_analytics.js` (SVG charts & export builder), `view_ops.js` (health/metrics/GTFS-RT explorer), and `TC-F84-P3-01`–`TC-F84-P3-03` tests |
 | [`f-8-4-phase-4-security-performance-and-e2e-verification-plan.md`](./plans/features/f-8-4-phase-4-security-performance-and-e2e-verification-plan.md) | `[COMPLETED]` F-8.4 Phase 4 — Security, Performance & Comprehensive Automated Verification: Host/CORS/CSV/CRLF/NaN adversarial tests, 24-thread concurrency & teardown suite (`TC-F84-P4-01`–`TC-F84-P4-05`), CI `mypy --strict` & wheel asset ratchets |
+| [`glances-rules-and-skills-implementation-plan.md`](./plans/features/glances-rules-and-skills-implementation-plan.md) | `[COMPLETED]` Phased implementation plan for Glances-inspired `.agents/` rules (`communication.md` expansion, `http-api-contracts.md`) and skills (`http-api-contract-validator`, `config-cli-parity-auditor`) |
 
 ### Production Resilience & Safety Fixes (`plans/fixes/`)
 

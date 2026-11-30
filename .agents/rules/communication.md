@@ -6,6 +6,9 @@
 
 ## 2. Planning & Changes
 - **Implementation Plan First:** For all non-trivial code changes, create an implementation plan first.
+- **Surface Assumptions & Trade-Offs:** State implicit assumptions, edge-case trade-offs, and ambiguities before editing; ask rather than silently guessing.
+- **Simplicity First:** Implement the minimal solution that satisfies the requirement; reject speculative abstractions, unused hooks, and unrequested configurability.
+- **Verifiable Done Criteria:** Define concrete verification commands or assertions before starting implementation.
 - **Root-Cause Bug Analysis:** When fixing a bug, explain in detail what caused it, how it was fixed, and what the architectural implications of the fix are.
 - **Minimal Scope & Diffs:**
   - Don't touch blocks of code unrelated to the feature or fix (e.g., do not reformat or comment code you did not modify).
