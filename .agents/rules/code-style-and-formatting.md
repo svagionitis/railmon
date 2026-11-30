@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/*.py, **/pyproject.toml"
+---
+
 # Code Style, Formatting & Linter Parity
 
 This rule ensures consistent Python formatting, import ordering, and local-to-CI linter parity across `railmon/`, `scripts/`, and `tests/`.

@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/docs/**/*.md, **/README.md"
+---
+
 # Diagrams and Visual Documentation Standards
 
 This rule governs the creation of visual architecture, workflows, state machines, and data structures across all repository documentation (`docs/**/*.md`, `README.md`, `.agents/**/*.md`) and technical design comments.

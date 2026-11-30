@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply upstream railway.gov.gr etiquette, rate limiting, User-Agent, and defensive parsing rules when modifying upstream HTTP or SSE clients or payload parsers.
+---
+
 # Compliance, Reliability & Upstream Etiquette
 
 This project interfaces with Greek public transportation and governmental infrastructure (`railway.gov.gr`). Code must comply with the following operational principles:

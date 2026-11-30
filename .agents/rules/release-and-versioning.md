@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply SemVer 2.0.0, single-source versioning, backward-compatible upstream parsing, and migration integrity rules when preparing releases, bumping versions, or changing public or upstream schemas.
+---
+
 # Release Management, Semantic Versioning & Upstream Compatibility
 
 This document defines standard conventions for releasing updates, incrementing versions, and maintaining backward compatibility in `railmon`.

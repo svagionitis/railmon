@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply bounded queues, backpressure, CPU and frame-rate throttling, and memory retention limits when modifying queues, polling loops, TUI rendering loops, or telemetry ingestion pipelines.
+---
+
 # Performance, Resource Bounds & CPU Throttling
 
 `railmon` is designed to run continuously for days or months as a low-overhead monitoring service or interactive dashboard. To prevent runaway memory consumption, CPU spin loops, and thread starvation, all components must enforce explicit resource bounds.

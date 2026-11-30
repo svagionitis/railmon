@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/tui/**/*.py, **/tests/test_tui_*.py"
+---
+
 # Terminal Compatibility & Curses Rendering
 
 `railmon` features an interactive terminal dashboard with Braille geospatial plotting and real-time status feeds. This document governs terminal dimension handling, Unicode character encoding fallbacks, and color palette degradation across diverse terminal emulators (xterm, tmux, Windows Terminal, Linux console, SSH).

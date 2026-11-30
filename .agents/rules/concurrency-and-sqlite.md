@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/storage/**/*.py, **/railmon/store/**/*.py, **/railmon/ingestion/**/*.py"
+---
+
 # Concurrency, Thread Safety & SQLite Data Integrity
 
 This document establishes operational requirements for multi-threaded concurrency and SQLite persistence in `railmon`. Because `railmon` operates as a 24/7 background telemetry daemon and interactive TUI, thread safety and database resilience under continuous write load are critical.

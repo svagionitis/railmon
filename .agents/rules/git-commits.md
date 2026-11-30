@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply Conventional Commits formatting and body guidelines when drafting git commit messages, creating commits, or preparing pull request commit summaries.
+---
+
 # Git Commit Instructions
 
 When writing a commit message, follow these repository rules:

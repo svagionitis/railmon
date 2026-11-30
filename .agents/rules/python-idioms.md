@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/*.py"
+---
+
 # Python Language Rules & Modern Idioms
 
 ## 1. Resource Management & Connection Lifecycle

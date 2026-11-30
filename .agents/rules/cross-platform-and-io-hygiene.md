@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/**/*.py, **/scripts/**/*.py"
+---
+
 # Cross-Platform, `pathlib` & I/O Hygiene
 
 Because `railmon` runs natively on Linux, macOS, and Windows with zero external runtime dependencies (except `windows-curses` on Win32), all filesystem, encoding, and timing code must be strictly cross-platform.

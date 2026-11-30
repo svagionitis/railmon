@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/.github/**, **/pyproject.toml, **/requirements*.txt"
+---
+
 # Supply Chain, Dependency & CI Workflow Hygiene
 
 This rule protects `railmon`'s zero-dependency runtime guarantee and hardens its CI/CD pipelines and development toolchain against supply-chain risks.

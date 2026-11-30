@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/tests/**/*.py, **/pyproject.toml"
+---
+
 # Testing & Quality Assurance
 
 ## 1. Test-Driven Development (TDD)

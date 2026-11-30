@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/**/__init__.py, **/train_tracker.py, **/railmon_http.py, **/railmon_watchdog.py"
+---
+
 # Public API Surface, `__all__` & Deprecation Policy
 
 This rule governs package export hygiene, internal vs. public boundaries, and the lifecycle of legacy compatibility shims.

@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/http/**/*.py, **/tests/test_server_*.py, **/tests/test_exporter_*.py, **/tests/test_gtfs_*.py"
+---
+
 # HTTP API, SSE & Exporter Contracts
 
 Governs embedded HTTP daemons under [`railmon/http/`](../../railmon/http/) (`web/`, `metrics/`, `gtfs_rt/`, and future OpenAPI/MCP endpoints).

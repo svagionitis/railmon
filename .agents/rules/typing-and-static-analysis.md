@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/*.py, **/pyproject.toml"
+---
+
 # Typing, Static Analysis & MyPy Ratchet Standards
 
 This rule establishes strict static typing discipline across `railmon/` so type annotations act as executable architectural contracts.

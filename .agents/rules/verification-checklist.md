@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Verification Checklist (Run Before Submitting Code)
 
 Before presenting any Python code snippet or submitting a change in `railmon`, verify it against this checklist:

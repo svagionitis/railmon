@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply headless terminal fallbacks, upstream circuit breakers, reconnect backoff, and storage pressure safeguards when modifying network resilience, fallbacks, or daemon error recovery.
+---
+
 # Resilience, Circuit Breakers & Headless Fallbacks
 
 This document outlines fault tolerance and resilience requirements for `railmon` when encountering external network instability, unsupported execution environments, or storage constraints.

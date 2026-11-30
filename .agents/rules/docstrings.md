@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/**/*.py"
+---
+
 # Python Documentation & Docstring Requirements
 
 Every public module, class, method, and free function must be documented using PEP 257 / Google-style docstrings.

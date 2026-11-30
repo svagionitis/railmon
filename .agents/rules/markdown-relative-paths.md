@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/*.md"
+---
+
 # Markdown Relative Paths Policy
 
 All links and repository file references inside checked-in Markdown documentation (`docs/**/*.md`, `README.md`, `.agents/**/*.md`) must use portable, document-relative paths rather than machine-specific absolute paths or `file://` URIs.

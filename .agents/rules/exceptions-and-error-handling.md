@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/**/*.py"
+---
+
 # Exceptions, Error Hierarchy & CLI Exit Codes
 
 This rule defines how `railmon` models, chains, logs, and surfaces errors across library, daemon, and CLI layers.

@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Architecture & Layer Boundaries
 
 ## 1. System Architecture & 4-Layer Acyclic Package Hierarchy

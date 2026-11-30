@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Security, Hardening & Data Protection
 
 This document sets security baselines for `railmon`. Because `railmon` processes public transport infrastructure data, runs as an automated background daemon, and persists historical geographical positions, it must follow strict application security and data protection standards.

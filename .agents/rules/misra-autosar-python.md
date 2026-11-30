@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply MISRA C++, AUTOSAR C++14, SEI CERT, and NASA JPL Power-of-10 safety standards when auditing code safety, fixing static safety gate violations, or writing safety-critical ingestion, topology, or storage code.
+---
+
 # MISRA C++ / AUTOSAR C++14 / NASA JPL Safety Standards for Python
 
 This document defines mandatory high-assurance coding and static analysis standards for `railmon`, adapted from **MISRA C++**, **AUTOSAR C++14**, **SEI CERT**, and **NASA JPL's "Power of 10" Rules**. Because `railmon` runs continuously as a live railway telemetry daemon and curses terminal map dashboard with zero external runtime dependencies, all code in [`railmon/`](../../railmon), [`scripts/`](../../scripts), and [`tests/`](../../tests) must comply with these rules.

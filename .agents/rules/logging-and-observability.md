@@ -1,3 +1,8 @@
+---
+trigger: glob
+globs: "**/railmon/**/*.py"
+---
+
 # Logging, Observability & Error Reporting
 
 This document defines standard practices for logging, diagnostics, and operational observability in `railmon`. Production daemons and interactive TUIs must never pollute standard console outputs or obscure runtime failures.

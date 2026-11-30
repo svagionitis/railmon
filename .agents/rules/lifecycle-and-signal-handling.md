@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Apply unified cancellation tokens, OS signal trapping, terminal state preservation, and graceful teardown rules when working on daemons, threads, CLI shutdown, or signal handlers.
+---
+
 # Lifecycle, Clean Shutdown & Signal Handling
 
 `railmon` runs both as an interactive terminal dashboard (TUI) and as a background telemetry recorder. This rule governs process startup, signal handling, and clean shutdown procedures to prevent database corruption, shell state disruption, and orphaned threads.

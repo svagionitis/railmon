@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Human Communication & Code Philosophy
 
 ## 1. Human Communication
