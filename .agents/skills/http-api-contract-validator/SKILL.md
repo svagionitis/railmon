@@ -20,7 +20,8 @@ Validates embedded HTTP daemon contracts across `railmon serve`, `railmon metric
 
 ### 1. Run HTTP, Security & Exporter Test Suites
 ```bash
-pytest tests/test_web_dashboard_api.py \
+pytest tests/test_web_openapi.py \
+       tests/test_web_dashboard_api.py \
        tests/test_http_host_cors.py \
        tests/test_http_bounds.py \
        tests/test_web_security_hardening.py \
@@ -30,6 +31,7 @@ pytest tests/test_web_dashboard_api.py \
 
 # Zero-dependency fallback (when pytest is not installed):
 python3 -m unittest \
+       tests/test_web_openapi.py \
        tests/test_web_dashboard_api.py \
        tests/test_http_host_cors.py \
        tests/test_http_bounds.py \

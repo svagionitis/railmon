@@ -34,6 +34,11 @@ from railmon.http.web.models import (
     SSEMessage,
     TileProvider,
 )
+from railmon.http.web.openapi import (
+    OPENAPI_VERSION,
+    build_openapi_resp,
+    build_openapi_spec,
+)
 from railmon.http.web.sse import (
     MAX_CLIENT_QUEUE_DEPTH,
     MAX_SSE_CLIENTS,
@@ -54,6 +59,7 @@ __all__: List[str] = [
     "__author__",
     "MAX_CLIENT_QUEUE_DEPTH",
     "MAX_SSE_CLIENTS",
+    "OPENAPI_VERSION",
     "ApiResponse",
     "ClientConnection",
     "GeoAssetCache",
@@ -70,6 +76,8 @@ __all__: List[str] = [
     "WebMapServer",
     "WebScheduleCache",
     "WebStationBoardEntry",
+    "build_openapi_resp",
+    "build_openapi_spec",
     "compute_web_station_board",
     "get_geojson_asset",
     "get_spa_html",

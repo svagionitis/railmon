@@ -27,6 +27,7 @@ from railmon.http.web.live_api import (
     build_station_board_resp,
     build_train_schedule_resp,
 )
+from railmon.http.web.openapi import build_openapi_resp
 from railmon.http.web.sse import SSECapacityError
 from railmon.http.web.static_assets import get_static_asset_response
 
@@ -133,6 +134,8 @@ class WebMapRequestHandler(BoundedHTTPRequestHandler):
             self._handle_static_geo(raw_path, is_head=is_head)
         elif raw_path == "/api/conflicts":
             self._handle_conflicts(is_head=is_head)
+        elif raw_path == "/openapi.json":
+            self._send_api_response(build_openapi_resp(), is_head=is_head)
         elif raw_path == "/api/health":
             self._handle_health(is_head=is_head)
         elif raw_path in ("/metrics", "/api/metrics"):

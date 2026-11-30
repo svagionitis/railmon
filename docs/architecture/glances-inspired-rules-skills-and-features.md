@@ -131,7 +131,7 @@ flowchart TD
 | G4 | One-Shot Field Queries (query)       | High     | L4          | Candidate | csv / json / tsv over TelemetryStore   |
 | G5 | Tiered Thresholds + Alert Log Panel  | Med-High | L2, L3, L4  | COMPLETED | Enum + bounded deque + TUI/Web panel   |
 | G6 | Diagnostics Command (railmon doctor) | Medium   | L4          | Candidate | sys/locale/curses/sqlite3/urllib probe |
-| G7 | OpenAPI Spec (/openapi.json)         | Medium   | L4          | Candidate | Static/generated schema in handler.py  |
+| G7 | OpenAPI Spec (/openapi.json)         | Medium   | L4          | COMPLETED | Static/generated schema in handler.py  |
 | G8 | Light Theme & --compact TUI Mode     | Low-Med  | L2, L4      | COMPLETED | ThemeProfile.LIGHT + single-pane flag  |
 +----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
 ```
@@ -161,9 +161,10 @@ flowchart TD
 - **Problem:** Environment bugs (missing `python3-curses`, non-UTF-8 locales, Braille font issues, SQLite WAL locks, upstream TLS/SSE reachability) require manual triage.
 - **Design:** Add `railmon doctor [--json]` reporting Python version, OS, terminal size/encoding/color count, SQLite WAL status, and redacted config/connectivity checks.
 
-### G7. Self-Documenting OpenAPI Schema (`/openapi.json`)
+### G7. Self-Documenting OpenAPI Schema (`/openapi.json`) (`[COMPLETED]`)
 - **Problem:** `railmon serve` exposes 10+ REST, SSE, metrics, and GTFS-RT endpoints ([`railmon/http/web/handler.py`](../../railmon/http/web/handler.py)) with no machine-readable contract.
 - **Design:** Serve an OpenAPI 3.1 JSON document at `/openapi.json` (with ETag/`HEAD` support) so clients and `http-api-contract-validator` can verify endpoint schemas automatically.
+- **Implementation Plan:** [`g-7-openapi-schema-endpoint-plan.md`](../plans/features/g-7-openapi-schema-endpoint-plan.md)
 
 ### G8. Light-Background TUI Theme (`--theme light`) & `--compact` Layout (`[COMPLETED]`)
 - **Problem:** [`railmon/tui/theme.py`](../../railmon/tui/theme.py) provides 5 themes (`azure`, `amber`, `matrix`, `solarized`, `monochrome`), none tuned specifically for white/light terminal backgrounds, and narrow `tmux` splits hit the `80x24` multi-pane floor quickly.
