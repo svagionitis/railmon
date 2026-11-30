@@ -125,7 +125,7 @@ flowchart TD
 +----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
 | ID | Feature                              | Priority | Layer(s)    | Status    | Stdlib Implementation                  |
 +----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
-| G1 | User Config File (railmon.conf / -C) | High     | L2, L4      | Candidate | configparser + XDG/AppData paths       |
+| G1 | User Config File (railmon.conf / -C) | High     | L2, L4      | COMPLETED | configparser + XDG/AppData paths       |
 | G2 | Embedded MCP Server (--enable-mcp)   | High     | L4          | Candidate | JSON-RPC 2.0 over stdio / http.server  |
 | G3 | Client/Server TUI (--client URL)     | High     | L3, L4      | Candidate | urllib SSE client -> railmon serve hub |
 | G4 | One-Shot Field Queries (query)       | High     | L4          | Candidate | csv / json / tsv over TelemetryStore   |
@@ -136,9 +136,10 @@ flowchart TD
 +----+--------------------------------------+----------+-------------+-----------+----------------------------------------+
 ```
 
-### G1. User Configuration File (`railmon.conf`, `-C/--config`)
+### G1. User Configuration File (`railmon.conf`, `-C/--config`) (`[COMPLETED]`)
 - **Problem:** Settings (`--db`, `--theme`, `--fps`, default corridor, alert webhooks, delay thresholds) must be passed via CLI flags on every invocation; only `$RAILMON_THEME` is persisted via environment variable ([`railmon/cli/parser.py`](../../railmon/cli/parser.py)).
 - **Design:** Parse INI configuration via stdlib `configparser` from `-C/--config`, `~/.config/railmon/railmon.conf` (Linux/macOS), or `%APPDATA%\railmon\railmon.conf` (Windows). Enforce strict precedence: `CLI > Env > Config > Default`.
+- **Implementation Plan:** [`g-1-user-configuration-file-plan.md`](../plans/features/g-1-user-configuration-file-plan.md)
 
 ### G2. Embedded MCP Server (`railmon mcp` / `railmon serve --enable-mcp`)
 - **Problem:** AI assistants cannot natively query live Hellenic Railways state without shelling out to CLI commands and parsing text.

@@ -18,6 +18,7 @@ from railmon.domain import (
     RailwayAPIError,
     RecordingMode,
     TelemetrySource,
+    ThresholdConfig,
     TrainPosition,
     install_signal_handlers,
     is_tty_supported,
@@ -167,6 +168,7 @@ def run_tui_mode(
     replay_speed: float = 1.0,
     theme: Optional[str] = None,
     layout_mode: LayoutMode = LayoutMode.FULL,
+    thresholds: Optional[ThresholdConfig] = None,
     # Backward compatibility shims:
     demo: Optional[bool] = None,
     record: Optional[bool] = None,
@@ -255,6 +257,8 @@ def run_tui_mode(
 
     # 1. Initialize headless Layer 3 telemetry store
     store = TelemetryStore()
+    if thresholds is not None:
+        store.set_threshold_config(thresholds)
     if recording == RecordingMode.ENABLED:
         store.set_recording_status(True, db_path)
 

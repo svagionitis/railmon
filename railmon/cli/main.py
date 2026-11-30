@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import sys
 from typing import Any, Dict, List, Optional
 
@@ -33,14 +34,18 @@ from railmon.cli.commands.schedules import (
     run_speed_limits_mode,
     run_watch_mode,
 )
-from railmon.cli.parser import build_parser
+from railmon.cli.parser import build_parser, extract_cli_overrides
 from railmon.domain import (
+    ConfigError,
     DeadbandFilterMode,
     GlyphMode,
     LayoutMode,
     OutputVerbosity,
+    RailmonConfig,
     RecordingMode,
     TelemetrySource,
+    ThresholdConfig,
+    load_config,
     setup_logging,
 )
 
@@ -129,6 +134,7 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
         glyph_mode = GlyphMode.ASCII if getattr(args, "ascii", False) else GlyphMode.AUTO
         theme = getattr(args, "theme", None)
         is_compact = bool(getattr(args, "compact", False))
+        thresholds = getattr(args, "thresholds", None)
         if is_rec:
             tui_kwargs: Dict[str, Any] = {
                 "source": source,
@@ -143,6 +149,8 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
                 tui_kwargs["theme"] = theme
             if is_compact:
                 tui_kwargs["layout_mode"] = LayoutMode.COMPACT_ROSTER
+            if isinstance(thresholds, ThresholdConfig) and thresholds != ThresholdConfig():
+                tui_kwargs["thresholds"] = thresholds
             _attach_optional_retention_kwargs(args, tui_kwargs)
             run_tui_mode(**tui_kwargs)
         else:
@@ -156,6 +164,8 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
                 tui_call_kwargs["theme"] = theme
             if is_compact:
                 tui_call_kwargs["layout_mode"] = LayoutMode.COMPACT_ROSTER
+            if isinstance(thresholds, ThresholdConfig) and thresholds != ThresholdConfig():
+                tui_call_kwargs["thresholds"] = thresholds
             run_tui_mode(**tui_call_kwargs)
         return 0
 
@@ -177,6 +187,38 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
     return 0
 
 
+def _apply_config_to_args(args: argparse.Namespace, cfg: RailmonConfig) -> None:
+    """Merge resolved RailmonConfig values onto parsed argparse Namespace."""
+    args.db = cfg.db
+    args.reconnect_delay = cfg.reconnect_delay
+    args.retention_days = cfg.retention_days
+    args.log_level = cfg.log_level
+    args.log_file = cfg.log_file
+    if cfg.theme != "azure" or getattr(args, "theme", None) is not None:
+        args.theme = cfg.theme
+    args.fps = cfg.fps
+    args.compact = cfg.compact
+    args.ascii = cfg.ascii
+    args.thresholds = cfg.thresholds
+
+    if hasattr(args, "host"):
+        args.host = cfg.host
+    if hasattr(args, "port"):
+        args.port = cfg.port
+    if hasattr(args, "tile_provider"):
+        args.tile_provider = cfg.tile_provider
+    if hasattr(args, "cors"):
+        args.cors = cfg.cors
+    if hasattr(args, "webhook"):
+        args.webhook = cfg.webhook_url
+    if hasattr(args, "webhook_format"):
+        args.webhook_format = cfg.webhook_format
+    if hasattr(args, "webhook_chat_id"):
+        args.webhook_chat_id = cfg.webhook_chat_id
+    if hasattr(args, "webhook_token"):
+        args.webhook_token = cfg.webhook_token
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Main CLI entry point.
 
@@ -188,8 +230,22 @@ def main(argv: Optional[List[str]] = None) -> int:
     """
     _configure_win32_utf8_console()
 
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
+
+    try:
+        cli_overrides = extract_cli_overrides(args, raw_argv)
+        cfg = load_config(
+            config_path=getattr(args, "config", None),
+            env=os.environ,
+            cli_overrides=cli_overrides,
+        )
+    except ConfigError as exc:
+        print(f"[Error] {exc}", file=sys.stderr)
+        return 2
+
+    _apply_config_to_args(args, cfg)
 
     log_level = "DEBUG" if getattr(args, "debug", False) else getattr(args, "log_level", "INFO")
     has_replay = bool(getattr(args, "replay", None) and str(getattr(args, "replay", "")).strip())
@@ -205,6 +261,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         is_tui=is_tui,
         enable_console=False,
     )
+    logger.debug("Effective configuration: %s", cfg.redacted_dict())
 
     try:
         return _dispatch_cli_mode(args, is_tui)

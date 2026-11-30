@@ -1,6 +1,12 @@
 """Layer 2 pure stdlib domain models, enums, timezone, and logging."""
 
 from railmon.domain._version import __author__, __version__
+from railmon.domain.config import (
+    ConfigError,
+    RailmonConfig,
+    load_config,
+    resolve_default_config_path,
+)
 from railmon.domain.enums import (
     SEVERITY_RANK,
     AlertCategory,
@@ -63,6 +69,7 @@ __all__ = [
     "AthensFallbackTZ",
     "BACKUP_COUNT",
     "CabStreamInfo",
+    "ConfigError",
     "ConnectionStatus",
     "DeadbandFilterMode",
     "DelayUpdate",
@@ -79,6 +86,7 @@ __all__ = [
     "MAX_VALID_DELAY_MIN",
     "MIN_VALID_DELAY_MIN",
     "OutputVerbosity",
+    "RailmonConfig",
     "RailwayAPIError",
     "RecordingMode",
     "SEVERITY_RANK",
@@ -104,6 +112,8 @@ __all__ = [
     "get_next_theme",
     "install_signal_handlers",
     "is_tty_supported",
+    "load_config",
+    "resolve_default_config_path",
     "resolve_default_log_path",
     "setup_logging",
     "severity_rank",

@@ -1,7 +1,7 @@
 """CLI argument parser and subparser definitions (Layer 4)."""
 
 import argparse
-from typing import Any
+from typing import Any, Dict, Mapping, Sequence, Tuple
 
 from railmon.domain import __version__
 from railmon.ingestion import BASE_URL
@@ -89,6 +89,14 @@ Examples:
         type=float,
         default=3.0,
         help="Reconnection backoff interval in seconds for live SSE stream (default: 3.0).",
+    )
+    parser.add_argument(
+        "-C",
+        "--config",
+        type=str,
+        default=None,
+        metavar="PATH",
+        help="Path to INI configuration file (default: platform config dir railmon.conf).",
     )
     parser.add_argument(
         "--db",
@@ -1112,5 +1120,50 @@ def _add_export_subparser(subparsers: Any) -> None:
         default=None,
         help="Comma-separated Host header allowlist for --serve mode (DNS-rebinding/reverse-proxy defense).",
     )
+
+
+_CLI_FLAG_TO_CONFIG: Mapping[str, Tuple[str, str]] = {
+    "--db": ("db", "db"),
+    "--reconnect-delay": ("reconnect_delay", "reconnect_delay"),
+    "--retention-days": ("retention_days", "retention_days"),
+    "--log-level": ("log_level", "log_level"),
+    "--log-file": ("log_file", "log_file"),
+    "--theme": ("theme", "theme"),
+    "--fps": ("fps", "fps"),
+    "--compact": ("compact", "compact"),
+    "--ascii": ("ascii", "ascii"),
+    "--host": ("host", "host"),
+    "--port": ("port", "port"),
+    "--tile-provider": ("tile_provider", "tile_provider"),
+    "--cors": ("cors", "cors"),
+    "--webhook": ("webhook", "webhook_url"),
+    "--webhook-format": ("webhook_format", "webhook_format"),
+    "--webhook-chat-id": ("webhook_chat_id", "webhook_chat_id"),
+    "--webhook-token": ("webhook_token", "webhook_token"),
+}
+
+
+def extract_cli_overrides(
+    args: argparse.Namespace,
+    argv: Sequence[str],
+) -> Dict[str, Any]:
+    """Extract only config-backed options explicitly supplied in argv (G1)."""
+    explicit_flags: set[str] = set()
+    for token in argv:
+        if token == "--":
+            break
+        if token.startswith("--"):
+            flag = token.split("=", 1)[0]
+            explicit_flags.add(flag)
+
+    overrides: Dict[str, Any] = {}
+    for flag, (attr_name, cfg_key) in _CLI_FLAG_TO_CONFIG.items():
+        if flag in explicit_flags and hasattr(args, attr_name):
+            overrides[cfg_key] = getattr(args, attr_name)
+
+    if "--debug" in explicit_flags and getattr(args, "debug", False):
+        overrides["log_level"] = "DEBUG"
+
+    return overrides
 
 

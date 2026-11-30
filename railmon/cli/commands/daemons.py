@@ -360,6 +360,9 @@ def run_serve_mode(args: argparse.Namespace) -> int:
 
     # 4. Initialize Domain State Store & Event Broadcaster
     store = TelemetryStore()
+    thresholds = getattr(args, "thresholds", None)
+    if thresholds is not None:
+        store.set_threshold_config(thresholds)
     effective_max_sse = min(max_sse_clients, max_connections)
     broadcaster = SSEBroadcaster(max_clients=effective_max_sse)
 
