@@ -78,7 +78,10 @@ def _dispatch_replay_mode(args: argparse.Namespace, is_tui: bool, replay_db: str
     glyph_mode = GlyphMode.ASCII if getattr(args, "ascii", False) else GlyphMode.AUTO
     replay_speed = float(getattr(args, "replay_speed", 1.0) or 1.0)
     theme = getattr(args, "theme", None)
+    is_compact = bool(getattr(args, "compact", False))
     if is_tui:
+        from railmon.domain import LayoutMode
+
         replay_kwargs: Dict[str, Any] = {
             "source": TelemetrySource.REPLAY,
             "fps": args.fps,
@@ -90,6 +93,8 @@ def _dispatch_replay_mode(args: argparse.Namespace, is_tui: bool, replay_db: str
         }
         if theme is not None:
             replay_kwargs["theme"] = theme
+        if is_compact:
+            replay_kwargs["layout_mode"] = LayoutMode.COMPACT_ROSTER
         run_tui_mode(**replay_kwargs)
         return 0
 

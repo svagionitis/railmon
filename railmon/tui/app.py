@@ -67,7 +67,7 @@ from railmon.tui.renderer import (
     compute_station_board_entries,
     normalize_station_key,
 )
-from railmon.domain.enums import AlertSeverity
+from railmon.domain.enums import AlertSeverity, LayoutMode
 from railmon.store import (
     ConnectionStatus,
     TelemetryStore,
@@ -196,6 +196,7 @@ class TUIApp:
         infrastructure: Optional[Sequence[InfrastructureFeature]] = None,
         initial_theme: Optional[ThemeProfile] = None,
         view_state: Optional[TUIViewState] = None,
+        initial_layout: Optional[LayoutMode] = None,
     ) -> None:
         """Initialize the TUI application controller.
 
@@ -232,7 +233,10 @@ class TUIApp:
             self.view_state = (
                 view_state
                 if view_state is not None
-                else TUIViewState(initial_theme=initial_theme)
+                else TUIViewState(
+                    initial_theme=initial_theme,
+                    initial_layout=initial_layout if initial_layout is not None else LayoutMode.FULL,
+                )
             )
             self.store = TrainStateStore(
                 telemetry_store=self.telemetry_store,
@@ -311,6 +315,8 @@ class TUIApp:
         if initial_theme is not None:
             self.view_state.set_theme_profile(initial_theme)
             self.renderer.active_theme = initial_theme
+        if initial_layout is not None:
+            self.view_state.set_layout_mode(initial_layout)
 
         # Base viewport covers Greece corridor
         viewport = Viewport(
@@ -324,7 +330,9 @@ class TUIApp:
 
         # Active curses windows and layout geometry
         self.windows: Dict[str, Any] = {}
-        self.geometry: PaneGeometry = PaneGeometry.calculate(24, 80)
+        self.geometry: PaneGeometry = PaneGeometry.calculate(
+            24, 80, layout_mode=self.view_state.layout_mode
+        )
 
         # Telemetry ingestion rate tracking
         self._last_msg_count = 0
@@ -354,7 +362,9 @@ class TUIApp:
     def rebuild_windows(self) -> None:
         """Calculate screen dimensions and allocate curses subwindows."""
         max_y, max_x = self.stdscr.getmaxyx()
-        self.geometry = PaneGeometry.calculate(max_y, max_x)
+        self.geometry = PaneGeometry.calculate(
+            max_y, max_x, layout_mode=self.view_state.layout_mode
+        )
 
         # Clear existing window dictionary
         self.windows.clear()
@@ -366,16 +376,19 @@ class TUIApp:
         g = self.geometry
         try:
             self.windows["header"] = self.stdscr.subwin(g.header_h, g.header_w, g.header_y, g.header_x)
-            self.windows["map"] = self.stdscr.subwin(g.map_h, g.map_w, g.map_y, g.map_x)
-            self.windows["roster"] = self.stdscr.subwin(g.roster_h, g.roster_w, g.roster_y, g.roster_x)
-            self.windows["inspector"] = self.stdscr.subwin(g.inspector_h, g.inspector_w, g.inspector_y, g.inspector_x)
+            if g.map_h > 0 and g.map_w > 0:
+                self.windows["map"] = self.stdscr.subwin(g.map_h, g.map_w, g.map_y, g.map_x)
+                inner_w = max(1, g.map_w - 2)
+                inner_h = max(1, g.map_h - 2)
+                self.projector.viewport.width_cells = inner_w
+                self.projector.viewport.height_cells = inner_h
+            if g.roster_h > 0 and g.roster_w > 0:
+                self.windows["roster"] = self.stdscr.subwin(g.roster_h, g.roster_w, g.roster_y, g.roster_x)
+            if g.inspector_h > 0 and g.inspector_w > 0:
+                self.windows["inspector"] = self.stdscr.subwin(
+                    g.inspector_h, g.inspector_w, g.inspector_y, g.inspector_x
+                )
             self.windows["status"] = self.stdscr.subwin(g.status_h, g.status_w, g.status_y, g.status_x)
-
-            # Update projector inner canvas dimensions
-            inner_w = max(1, g.map_w - 2)
-            inner_h = max(1, g.map_h - 2)
-            self.projector.viewport.width_cells = inner_w
-            self.projector.viewport.height_cells = inner_h
         except curses.error:
             # Fall back to root window if subwin allocation fails during rapid resize
             self.windows.clear()
@@ -584,6 +597,24 @@ class TUIApp:
                 pass
         self._force_redraw = True
         return new_theme
+
+    def cycle_layout_mode(self) -> LayoutMode:
+        """Cycle TUI layout density mode and rebuild subwindows (G8)."""
+        new_mode = self.store.cycle_layout_mode()
+        self.rebuild_windows()
+        labels = {
+            LayoutMode.FULL: "Full Multi-Pane",
+            LayoutMode.COMPACT_ROSTER: "Compact Roster",
+            LayoutMode.COMPACT_MAP: "Compact Map",
+        }
+        self._set_toast(f"[✓ Layout: {labels[new_mode]}]")
+        if getattr(self, "stdscr", None) is not None:
+            try:
+                self.stdscr.clear()
+            except curses.error:
+                pass
+        self._force_redraw = True
+        return new_mode
 
     def _get_candidate_stations(self, corridor_filter: Optional[str]) -> List[StationNode]:
         """Return ordered hub stations matching the active corridor filter (or all stations if none are hubs)."""
@@ -934,6 +965,8 @@ class TUIApp:
             ord("A"): self.toggle_watch_selected_train,
             getattr(curses, "KEY_F10", 274): self.cycle_theme,
             ord("K"): self.cycle_theme,
+            ord("z"): self.cycle_layout_mode,
+            ord("Z"): self.cycle_layout_mode,
             ord("u"): self.toggle_ghost_trains,
             ord("U"): self.toggle_ghost_trains,
             ord("L"): self.toggle_alert_log_modal,
@@ -1755,7 +1788,9 @@ class TUIApp:
 
         # Region 1: Roster Pane
         if (
-            g.roster_x <= mx < g.roster_x + g.roster_w
+            g.roster_w > 0
+            and g.roster_h > 0
+            and g.roster_x <= mx < g.roster_x + g.roster_w
             and g.roster_y <= my < g.roster_y + g.roster_h
         ):
             self._handle_roster_mouse(my, bstate, snapshot)
@@ -1763,7 +1798,9 @@ class TUIApp:
 
         # Region 2: Map Pane
         if (
-            g.map_x <= mx < g.map_x + g.map_w
+            g.map_w > 0
+            and g.map_h > 0
+            and g.map_x <= mx < g.map_x + g.map_w
             and g.map_y <= my < g.map_y + g.map_h
         ):
             self._handle_map_mouse(mx, my, bstate, snapshot)
@@ -1771,7 +1808,9 @@ class TUIApp:
 
         # Region 3: Inspector Pane
         if (
-            g.inspector_x <= mx < g.inspector_x + g.inspector_w
+            g.inspector_w > 0
+            and g.inspector_h > 0
+            and g.inspector_x <= mx < g.inspector_x + g.inspector_w
             and g.inspector_y <= my < g.inspector_y + g.inspector_h
         ):
             self._handle_inspector_mouse(my, bstate, snapshot)
@@ -2004,6 +2043,7 @@ def run_tui(
     infrastructure: Optional[Sequence[InfrastructureFeature]] = None,
     initial_theme: Optional[ThemeProfile] = None,
     view_state: Optional[TUIViewState] = None,
+    initial_layout: Optional[LayoutMode] = None,
 ) -> None:
     """Safely start the Curses TUI application with automatic terminal restoration.
 
@@ -2038,6 +2078,7 @@ def run_tui(
             infrastructure=infrastructure,
             initial_theme=initial_theme,
             view_state=view_state,
+            initial_layout=initial_layout,
         )
         app.run_loop()
 

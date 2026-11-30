@@ -73,6 +73,7 @@ class ThemeProfile(Enum):
     MATRIX = "matrix"
     SOLARIZED = "solarized"
     MONOCHROME = "monochrome"
+    LIGHT = "light"
 
 
 _THEME_CYCLE_ORDER: Tuple[ThemeProfile, ...] = (
@@ -81,6 +82,7 @@ _THEME_CYCLE_ORDER: Tuple[ThemeProfile, ...] = (
     ThemeProfile.MATRIX,
     ThemeProfile.SOLARIZED,
     ThemeProfile.MONOCHROME,
+    ThemeProfile.LIGHT,
 )
 
 
@@ -90,6 +92,30 @@ def get_next_theme(current: ThemeProfile) -> ThemeProfile:
         raise TypeError(f"Expected ThemeProfile enum, got {type(current).__name__}: {current}")
     idx = _THEME_CYCLE_ORDER.index(current)
     return _THEME_CYCLE_ORDER[(idx + 1) % len(_THEME_CYCLE_ORDER)]
+
+
+@unique
+class LayoutMode(Enum):
+    """TUI pane layout density mode (G8)."""
+
+    FULL = "full"
+    COMPACT_ROSTER = "compact_roster"
+    COMPACT_MAP = "compact_map"
+
+
+_LAYOUT_CYCLE_ORDER: Tuple[LayoutMode, ...] = (
+    LayoutMode.FULL,
+    LayoutMode.COMPACT_ROSTER,
+    LayoutMode.COMPACT_MAP,
+)
+
+
+def get_next_layout_mode(current: LayoutMode) -> LayoutMode:
+    """Return the next TUI layout mode in the deterministic cycle order."""
+    if not isinstance(current, LayoutMode):
+        raise TypeError(f"Expected LayoutMode enum, got {type(current).__name__}: {current}")
+    idx = _LAYOUT_CYCLE_ORDER.index(current)
+    return _LAYOUT_CYCLE_ORDER[(idx + 1) % len(_LAYOUT_CYCLE_ORDER)]
 
 
 @unique

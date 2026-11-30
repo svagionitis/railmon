@@ -18,6 +18,7 @@ from tui.theme import (
     PAIR_TRACK,
     PAIR_TRAIL,
     PAIR_TRAIN_ALERT,
+    PAIR_TRAIN_CAREFUL,
     PAIR_TRAIN_FREIGHT,
     PAIR_TRAIN_HALTED,
     PAIR_TRAIN_ON_TIME,
@@ -40,16 +41,17 @@ class TestThemeSubsystem(unittest.TestCase):
     """Test the theme domain models, registries, and parsing functions."""
 
     def test_theme_profile_enum_members(self) -> None:
-        """Verify all 5 theme profiles exist with expected string values."""
+        """Verify all 6 theme profiles exist with expected string values."""
         self.assertEqual(ThemeProfile.AZURE.value, "azure")
         self.assertEqual(ThemeProfile.AMBER.value, "amber")
         self.assertEqual(ThemeProfile.MATRIX.value, "matrix")
         self.assertEqual(ThemeProfile.SOLARIZED.value, "solarized")
         self.assertEqual(ThemeProfile.MONOCHROME.value, "monochrome")
-        self.assertEqual(len(ThemeProfile), 5)
+        self.assertEqual(ThemeProfile.LIGHT.value, "light")
+        self.assertEqual(len(ThemeProfile), 6)
 
     def test_theme_registry_completeness(self) -> None:
-        """Verify all enum profiles are registered and cover all 16 PAIR_* indices."""
+        """Verify all enum profiles are registered and cover all 17 PAIR_* indices."""
         all_expected_pairs = {
             PAIR_DEFAULT,
             PAIR_HEADER,
@@ -58,6 +60,7 @@ class TestThemeSubsystem(unittest.TestCase):
             PAIR_STATION,
             PAIR_STATION_DIM,
             PAIR_TRAIN_ON_TIME,
+            PAIR_TRAIN_CAREFUL,
             PAIR_TRAIN_WARN,
             PAIR_TRAIN_ALERT,
             PAIR_TRAIN_PROAST,
@@ -68,7 +71,7 @@ class TestThemeSubsystem(unittest.TestCase):
             PAIR_STATUS_BAR,
             PAIR_CONNECTED,
         }
-        self.assertEqual(len(all_expected_pairs), 16)
+        self.assertEqual(len(all_expected_pairs), 17)
 
         for profile in ThemeProfile:
             self.assertIn(profile, THEME_REGISTRY)
@@ -103,7 +106,8 @@ class TestThemeSubsystem(unittest.TestCase):
             (ThemeProfile.AMBER, ThemeProfile.MATRIX),
             (ThemeProfile.MATRIX, ThemeProfile.SOLARIZED),
             (ThemeProfile.SOLARIZED, ThemeProfile.MONOCHROME),
-            (ThemeProfile.MONOCHROME, ThemeProfile.AZURE),
+            (ThemeProfile.MONOCHROME, ThemeProfile.LIGHT),
+            (ThemeProfile.LIGHT, ThemeProfile.AZURE),
         )
         for current, expected_next in expected_sequence:
             self.assertEqual(get_next_theme(current), expected_next)
@@ -121,11 +125,13 @@ class TestThemeSubsystem(unittest.TestCase):
         self.assertEqual(parse_theme_name("matrix"), ThemeProfile.MATRIX)
         self.assertEqual(parse_theme_name("solarized"), ThemeProfile.SOLARIZED)
         self.assertEqual(parse_theme_name("monochrome"), ThemeProfile.MONOCHROME)
+        self.assertEqual(parse_theme_name("light"), ThemeProfile.LIGHT)
 
         # Case-insensitivity & whitespace
         self.assertEqual(parse_theme_name("  AZURE  "), ThemeProfile.AZURE)
         self.assertEqual(parse_theme_name("Amber"), ThemeProfile.AMBER)
         self.assertEqual(parse_theme_name("Matrix"), ThemeProfile.MATRIX)
+        self.assertEqual(parse_theme_name("  Light  "), ThemeProfile.LIGHT)
 
         # Aliases
         self.assertEqual(parse_theme_name("crt"), ThemeProfile.AMBER)
@@ -137,6 +143,11 @@ class TestThemeSubsystem(unittest.TestCase):
         self.assertEqual(parse_theme_name("bw"), ThemeProfile.MONOCHROME)
         self.assertEqual(parse_theme_name("hellenic"), ThemeProfile.AZURE)
         self.assertEqual(parse_theme_name("default"), ThemeProfile.AZURE)
+        self.assertEqual(parse_theme_name("white"), ThemeProfile.LIGHT)
+        self.assertEqual(parse_theme_name("day"), ThemeProfile.LIGHT)
+        self.assertEqual(parse_theme_name("daylight"), ThemeProfile.LIGHT)
+        self.assertEqual(parse_theme_name("light-bg"), ThemeProfile.LIGHT)
+        self.assertEqual(parse_theme_name("light_bg"), ThemeProfile.LIGHT)
 
         # None and invalid returns None safely
         self.assertIsNone(parse_theme_name(None))
@@ -166,8 +177,8 @@ class TestRendererThemeApplication(unittest.TestCase):
             ok = renderer.apply_theme(ThemeProfile.AMBER)
             self.assertTrue(ok)
             self.assertEqual(renderer.active_theme, ThemeProfile.AMBER)
-            # init_pair should be called 16 times
-            self.assertEqual(mock_init_pair.call_count, 16)
+            # init_pair should be called 17 times
+            self.assertEqual(mock_init_pair.call_count, 17)
 
             # Check that PAIR_DEFAULT was initialized with fg=214, bg=232
             spec = get_theme_spec(ThemeProfile.AMBER)
@@ -296,7 +307,10 @@ class TestStateStoreThemeManagement(unittest.TestCase):
         self.assertEqual(t4, ThemeProfile.MONOCHROME)
 
         t5 = store.cycle_theme_profile()
-        self.assertEqual(t5, ThemeProfile.AZURE)
+        self.assertEqual(t5, ThemeProfile.LIGHT)
+
+        t6 = store.cycle_theme_profile()
+        self.assertEqual(t6, ThemeProfile.AZURE)
 
 
 class TestAppThemeControls(unittest.TestCase):

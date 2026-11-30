@@ -64,8 +64,14 @@ Examples:
         "--theme",
         type=str,
         default=None,
-        choices=["azure", "amber", "matrix", "solarized", "monochrome"],
+        choices=["azure", "amber", "matrix", "solarized", "monochrome", "light"],
         help="Initial terminal color theme profile for TUI dashboard (default: azure or $RAILMON_THEME).",
+    )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        default=False,
+        help="Launch TUI in compact single-pane layout (40x12 minimum; press 'z' to cycle Roster/Map/Full).",
     )
     parser.add_argument(
         "--demo",

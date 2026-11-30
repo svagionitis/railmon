@@ -20,7 +20,9 @@ from railmon.domain.enums import (
     AlertCategory,
     AlertSeverity,
     ConnectionStatus,
+    LayoutMode,
     ThemeProfile,
+    get_next_layout_mode,
     get_next_theme,
 )
 from railmon.domain.models import (
@@ -139,6 +141,7 @@ class StateSnapshot:
     track_color_mode: TrackColorMode = TrackColorMode.UNIFORM
     infrastructure_mode: InfrastructureLayerMode = InfrastructureLayerMode.ALL
     theme_profile: ThemeProfile = ThemeProfile.AZURE
+    layout_mode: LayoutMode = LayoutMode.FULL
     is_replay: bool = False
     replay_db: Optional[str] = None
     replay_virtual_time: Optional[float] = None
@@ -241,7 +244,15 @@ class TUIViewState:
     `TelemetryStore.telemetry_version`.
     """
 
-    def __init__(self, initial_theme: Optional[ThemeProfile] = None) -> None:
+    def __init__(
+        self,
+        initial_theme: Optional[ThemeProfile] = None,
+        initial_layout: LayoutMode = LayoutMode.FULL,
+    ) -> None:
+        if not isinstance(initial_layout, LayoutMode):
+            raise TypeError(
+                f"Expected LayoutMode enum, got {type(initial_layout).__name__}: {initial_layout}"
+            )
         self._lock = threading.RLock()
         self._selected_id: Optional[str] = None
         self._selected_ghost_sched_id: Optional[str] = None
@@ -261,6 +272,7 @@ class TUIViewState:
         self._theme_profile: ThemeProfile = (
             initial_theme if initial_theme is not None else ThemeProfile.AZURE
         )
+        self._layout_mode: LayoutMode = initial_layout
         self._view_version: int = 0
         self._cached_key: Optional[Tuple[int, int, int, int]] = None
         self._cached_snapshot: Optional[StateSnapshot] = None
@@ -300,6 +312,12 @@ class TUIViewState:
         """Active terminal color theme profile."""
         with self._lock:
             return self._theme_profile
+
+    @property
+    def layout_mode(self) -> LayoutMode:
+        """Active TUI pane layout density mode (G8)."""
+        with self._lock:
+            return self._layout_mode
 
     @property
     def selected_station_id(self) -> Optional[str]:
@@ -480,6 +498,7 @@ class TUIViewState:
                 track_color_mode=self._track_color_mode,
                 infrastructure_mode=self._infrastructure_mode,
                 theme_profile=self._theme_profile,
+                layout_mode=self._layout_mode,
                 is_replay=telemetry_snap.is_replay,
                 replay_db=telemetry_snap.replay_db,
                 replay_virtual_time=telemetry_snap.replay_virtual_time,
@@ -875,6 +894,22 @@ class TUIViewState:
             self._view_version += 1
             return self._theme_profile
 
+    def set_layout_mode(self, mode: LayoutMode) -> None:
+        """Explicitly set active TUI pane layout density mode (G8)."""
+        if not isinstance(mode, LayoutMode):
+            raise TypeError(f"Expected LayoutMode enum, got {type(mode).__name__}: {mode}")
+        with self._lock:
+            if self._layout_mode != mode:
+                self._layout_mode = mode
+                self._view_version += 1
+
+    def cycle_layout_mode(self) -> LayoutMode:
+        """Cycle TUI layout mode: FULL -> COMPACT_ROSTER -> COMPACT_MAP -> FULL (G8)."""
+        with self._lock:
+            self._layout_mode = get_next_layout_mode(self._layout_mode)
+            self._view_version += 1
+            return self._layout_mode
+
     def set_ghost_visibility_mode(
         self,
         mode: GhostVisibilityMode,
@@ -946,6 +981,7 @@ class TrainStateStore:
         ghost_stale_timeout_sec: float = DEFAULT_GHOST_STALE_TIMEOUT_SEC,
         telemetry_store: Optional[TelemetryStore] = None,
         view_state: Optional[TUIViewState] = None,
+        initial_layout: LayoutMode = LayoutMode.FULL,
     ) -> None:
         self.telemetry_store: TelemetryStore = (
             telemetry_store
@@ -957,7 +993,9 @@ class TrainStateStore:
             )
         )
         self.view_state: TUIViewState = (
-            view_state if view_state is not None else TUIViewState(initial_theme=initial_theme)
+            view_state
+            if view_state is not None
+            else TUIViewState(initial_theme=initial_theme, initial_layout=initial_layout)
         )
 
     # ------------------------------------------------------------------
@@ -1237,6 +1275,12 @@ class TrainStateStore:
     def cycle_theme_profile(self) -> ThemeProfile:
         return self.view_state.cycle_theme_profile()
 
+    def set_layout_mode(self, mode: LayoutMode) -> None:
+        self.view_state.set_layout_mode(mode)
+
+    def cycle_layout_mode(self) -> LayoutMode:
+        return self.view_state.cycle_layout_mode()
+
     def set_ghost_visibility_mode(self, mode: GhostVisibilityMode) -> None:
         self.view_state.set_ghost_visibility_mode(mode, self.telemetry_store.get_snapshot())
 
@@ -1311,6 +1355,7 @@ __all__: List[str] = [
     "InfrastructureLayerMode",
     "InputMode",
     "InspectorMode",
+    "LayoutMode",
     "RosterSortMode",
     "StateSnapshot",
     "StationLabelMode",

@@ -312,12 +312,54 @@ def build_monochrome_theme() -> ThemeSpec:
     )
 
 
+def build_light_theme() -> ThemeSpec:
+    """Construct Daylight Light theme tuned for white/light terminal backgrounds (G8)."""
+    bg_def = -1
+    pairs = {
+        PAIR_DEFAULT: ColorPairDef(PAIR_DEFAULT, 235, bg_def, _COLOR_BLACK, bg_def),
+        PAIR_HEADER: ColorPairDef(PAIR_HEADER, 25, bg_def, _COLOR_BLUE, bg_def, attr_override=_A_BOLD),
+        PAIR_BORDER: ColorPairDef(PAIR_BORDER, 240, bg_def, _COLOR_BLACK, bg_def, attr_override=_A_DIM),
+        PAIR_TRACK: ColorPairDef(PAIR_TRACK, 24, bg_def, _COLOR_BLUE, bg_def),
+        PAIR_STATION: ColorPairDef(
+            PAIR_STATION, 130, bg_def, _COLOR_MAGENTA, bg_def, attr_override=_A_BOLD
+        ),
+        PAIR_STATION_DIM: ColorPairDef(
+            PAIR_STATION_DIM, 242, bg_def, _COLOR_BLACK, bg_def, attr_override=_A_DIM
+        ),
+        PAIR_TRAIN_ON_TIME: ColorPairDef(PAIR_TRAIN_ON_TIME, 28, bg_def, _COLOR_GREEN, bg_def),
+        PAIR_TRAIN_WARN: ColorPairDef(
+            PAIR_TRAIN_WARN, 166, bg_def, _COLOR_MAGENTA, bg_def, attr_override=_A_BOLD
+        ),
+        PAIR_TRAIN_ALERT: ColorPairDef(
+            PAIR_TRAIN_ALERT, 160, bg_def, _COLOR_RED, bg_def, attr_override=_A_BOLD
+        ),
+        PAIR_TRAIN_PROAST: ColorPairDef(PAIR_TRAIN_PROAST, 26, bg_def, _COLOR_BLUE, bg_def),
+        PAIR_TRAIN_FREIGHT: ColorPairDef(PAIR_TRAIN_FREIGHT, 90, bg_def, _COLOR_MAGENTA, bg_def),
+        PAIR_TRAIN_HALTED: ColorPairDef(
+            PAIR_TRAIN_HALTED, 243, bg_def, _COLOR_BLACK, bg_def, attr_override=_A_DIM
+        ),
+        PAIR_ROSTER_SELECT: ColorPairDef(PAIR_ROSTER_SELECT, 255, 25, _COLOR_WHITE, _COLOR_BLUE),
+        PAIR_TRAIL: ColorPairDef(PAIR_TRAIL, 29, bg_def, _COLOR_GREEN, bg_def, attr_override=_A_DIM),
+        PAIR_STATUS_BAR: ColorPairDef(PAIR_STATUS_BAR, 255, 236, _COLOR_WHITE, _COLOR_BLACK),
+        PAIR_CONNECTED: ColorPairDef(PAIR_CONNECTED, 28, bg_def, _COLOR_GREEN, bg_def),
+        PAIR_TRAIN_CAREFUL: ColorPairDef(PAIR_TRAIN_CAREFUL, 30, bg_def, _COLOR_CYAN, bg_def),
+    }
+    return ThemeSpec(
+        profile=ThemeProfile.LIGHT,
+        display_name="Daylight Light",
+        description="Dark high-contrast foregrounds tuned for light/white terminal backgrounds",
+        pairs=pairs,
+        has_custom_bg=False,
+    )
+
+
 THEME_ORDER: Tuple[ThemeProfile, ...] = (
     ThemeProfile.AZURE,
     ThemeProfile.AMBER,
     ThemeProfile.MATRIX,
     ThemeProfile.SOLARIZED,
     ThemeProfile.MONOCHROME,
+    ThemeProfile.LIGHT,
 )
 
 THEME_REGISTRY: Dict[ThemeProfile, ThemeSpec] = {
@@ -326,6 +368,7 @@ THEME_REGISTRY: Dict[ThemeProfile, ThemeSpec] = {
     ThemeProfile.MATRIX: build_matrix_theme(),
     ThemeProfile.SOLARIZED: build_solarized_theme(),
     ThemeProfile.MONOCHROME: build_monochrome_theme(),
+    ThemeProfile.LIGHT: build_light_theme(),
 }
 
 
@@ -365,5 +408,9 @@ def parse_theme_name(name: Optional[str]) -> Optional[ThemeProfile]:
         "solarized_dark": ThemeProfile.SOLARIZED,
         "mono": ThemeProfile.MONOCHROME,
         "bw": ThemeProfile.MONOCHROME,
+        "white": ThemeProfile.LIGHT,
+        "day": ThemeProfile.LIGHT,
+        "daylight": ThemeProfile.LIGHT,
+        "light_bg": ThemeProfile.LIGHT,
     }
     return aliases.get(cleaned)

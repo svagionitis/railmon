@@ -61,7 +61,7 @@ from railmon.tui.view_state import (
     StationLabelMode,
     TrackColorMode,
 )
-from railmon.domain.enums import AlertSeverity, severity_rank
+from railmon.domain.enums import AlertSeverity, LayoutMode, severity_rank
 from railmon.domain.models import AlertLogEntry, ThresholdConfig
 from railmon.tui.theme import (
     PAIR_BORDER,
@@ -109,6 +109,8 @@ class PlaybackState(Enum):
 # Minimum terminal geometry requirements
 MIN_COLS = 80
 MIN_ROWS = 24
+MIN_COMPACT_COLS = 40
+MIN_COMPACT_ROWS = 12
 
 # Directional compass glyphs and bearings
 HEADING_GLYPHS = ("▲", "◥", "►", "◢", "▼", "◣", "◄", "◤")
@@ -271,23 +273,93 @@ class PaneGeometry:
     status_x: int
     status_h: int
     status_w: int
+    layout_mode: LayoutMode = LayoutMode.FULL
 
     @classmethod
-    def calculate(cls, height: int, width: int) -> "PaneGeometry":
-        """Compute responsive pane partitions from terminal dimensions.
+    def calculate(
+        cls,
+        height: int,
+        width: int,
+        layout_mode: LayoutMode = LayoutMode.FULL,
+    ) -> "PaneGeometry":
+        """Compute responsive pane partitions from terminal dimensions and layout mode.
 
         Args:
             height: Total terminal row count.
             width: Total terminal column count.
+            layout_mode: Active LayoutMode (FULL, COMPACT_ROSTER, or COMPACT_MAP).
 
         Returns:
             Calculated PaneGeometry instance.
         """
-        is_valid = width >= MIN_COLS and height >= MIN_ROWS
+        if not isinstance(layout_mode, LayoutMode):
+            raise TypeError(
+                f"Expected LayoutMode enum, got {type(layout_mode).__name__}: {layout_mode}"
+            )
 
         header_h = 1
         status_h = 1
         usable_h = max(0, height - header_h - status_h)
+
+        if layout_mode == LayoutMode.COMPACT_ROSTER:
+            is_valid = width >= MIN_COMPACT_COLS and height >= MIN_COMPACT_ROWS
+            return cls(
+                term_height=height,
+                term_width=width,
+                is_valid=is_valid,
+                header_y=0,
+                header_x=0,
+                header_h=header_h,
+                header_w=width,
+                map_y=header_h,
+                map_x=0,
+                map_h=0,
+                map_w=0,
+                roster_y=header_h,
+                roster_x=0,
+                roster_h=usable_h,
+                roster_w=width,
+                inspector_y=header_h,
+                inspector_x=0,
+                inspector_h=0,
+                inspector_w=0,
+                status_y=max(0, height - status_h),
+                status_x=0,
+                status_h=status_h,
+                status_w=width,
+                layout_mode=layout_mode,
+            )
+
+        if layout_mode == LayoutMode.COMPACT_MAP:
+            is_valid = width >= MIN_COMPACT_COLS and height >= MIN_COMPACT_ROWS
+            return cls(
+                term_height=height,
+                term_width=width,
+                is_valid=is_valid,
+                header_y=0,
+                header_x=0,
+                header_h=header_h,
+                header_w=width,
+                map_y=header_h,
+                map_x=0,
+                map_h=usable_h,
+                map_w=width,
+                roster_y=header_h,
+                roster_x=0,
+                roster_h=0,
+                roster_w=0,
+                inspector_y=header_h,
+                inspector_x=0,
+                inspector_h=0,
+                inspector_w=0,
+                status_y=max(0, height - status_h),
+                status_x=0,
+                status_h=status_h,
+                status_w=width,
+                layout_mode=layout_mode,
+            )
+
+        is_valid = width >= MIN_COLS and height >= MIN_ROWS
 
         # Horizontal split: Map gets ~65%, clamped between 48 and (width - 32)
         min_map_w = min(48, width)
@@ -329,6 +401,7 @@ class PaneGeometry:
             status_x=0,
             status_h=status_h,
             status_w=width,
+            layout_mode=layout_mode,
         )
 
 
@@ -1365,13 +1438,20 @@ class TUIRenderer:
         """Initialize standard curses color pairs and semantic visual attributes with error bounds."""
         self.apply_theme(self.active_theme)
 
-    def render_undersized(self, win: Any, height: int, width: int) -> None:
+    def render_undersized(
+        self,
+        win: Any,
+        height: int,
+        width: int,
+        layout_mode: LayoutMode = LayoutMode.FULL,
+    ) -> None:
         """Render centered warning banner when terminal size falls below minimum.
 
         Args:
             win: Root curses window.
             height: Current terminal height.
             width: Current terminal width.
+            layout_mode: Active LayoutMode determining minimum required dimensions.
         """
         win.erase()
         border_attr = safe_color_pair(PAIR_BORDER, curses.A_NORMAL)
@@ -1385,14 +1465,28 @@ class TUIRenderer:
         except curses.error:
             pass
 
+        is_compact = layout_mode != LayoutMode.FULL
+        req_cols = MIN_COMPACT_COLS if is_compact else MIN_COLS
+        req_rows = MIN_COMPACT_ROWS if is_compact else MIN_ROWS
+        can_compact = (
+            not is_compact
+            and width >= MIN_COMPACT_COLS
+            and height >= MIN_COMPACT_ROWS
+        )
+        hint_line = (
+            "Press 'z' for Compact Mode or resize window..."
+            if can_compact
+            else "Please resize your terminal window to continue..."
+        )
+
         warn_title = f"{self.glyphs.warn_icon}TERMINAL WINDOW TOO SMALL"
         lines = [
             (warn_title, alert_attr | curses.A_BOLD),
             ("", 0),
             (f"Current Size:  {width} columns x {height} rows", border_attr),
-            (f"Required Size: {MIN_COLS} columns x {MIN_ROWS} rows", border_attr | curses.A_BOLD),
+            (f"Required Size: {req_cols} columns x {req_rows} rows", border_attr | curses.A_BOLD),
             ("", 0),
-            ("Please resize your terminal window to continue...", border_attr),
+            (hint_line, border_attr),
         ]
 
         start_y = max(1, (height - len(lines)) // 2)
@@ -1460,7 +1554,8 @@ class TUIRenderer:
 
         # Title & Corridor
         corridor_name = snapshot.corridor_filter or "National Network"
-        left_text = f" RAILMON | HELLENIC RAILWAYS (railway.gov.gr) | View: {corridor_name}"
+        layout_mode = getattr(snapshot, "layout_mode", LayoutMode.FULL)
+        is_compact = layout_mode != LayoutMode.FULL
 
         # Train counts
         total_active = len(snapshot.filtered_trains)
@@ -1470,7 +1565,18 @@ class TUIRenderer:
         )
         delay_pct = int(round((delayed_count / total_active) * 100)) if total_active > 0 else 0
 
-        counts_text = f" | Active: {total_active} | Delayed: {delayed_count} ({delay_pct}%)"
+        if is_compact or width < MIN_COLS:
+            mode_tag = (
+                "COMPACT:MAP"
+                if layout_mode == LayoutMode.COMPACT_MAP
+                else ("COMPACT:ROSTER" if is_compact else "FULL")
+            )
+            short_corridor = snapshot.corridor_filter or "GR"
+            left_text = f" RAILMON [{mode_tag}] {short_corridor}"
+            counts_text = f" {total_active}T/{delayed_count}D"
+        else:
+            left_text = f" RAILMON | HELLENIC RAILWAYS (railway.gov.gr) | View: {corridor_name}"
+            counts_text = f" | Active: {total_active} | Delayed: {delayed_count} ({delay_pct}%)"
 
         # Draw left header elements
         safe_addstr(win, 0, 0, left_text, header_attr, ascii_mode=self.ascii_mode)
@@ -2969,8 +3075,8 @@ class TUIRenderer:
             height: Total terminal screen height.
             width: Total terminal screen width.
         """
-        box_h = min(25, max(17, height - 2))
-        box_w = min(74, max(46, width - 4))
+        box_h = min(25, max(10, height - 2))
+        box_w = min(74, max(36, width - 4))
         start_y = max(1, (height - box_h) // 2)
         start_x = max(1, (width - box_w) // 2)
 
@@ -3022,7 +3128,8 @@ class TUIRenderer:
                 ("/, Esc", "Enter search filter mode / Cancel and return"),
                 ("e / E, Space", "Export train GeoJSON / CSV / Pause stream or DVR"),
                 ("[ / ], < / >, ?, q", "DVR scrub -/+5m & speed (1x..60x) / Help / Quit"),
-                ("F10 / K", "Cycle Color Themes (Azure, Amber, Matrix, Solarized, Mono)"),
+                ("F10 / K", "Cycle Color Themes (Azure, Amber, Matrix, Solarized, Mono, Light)"),
+                ("z / Z", "Cycle Layout Mode (Full, Compact Roster, Compact Map)"),
             ]),
             ("SYMBOLS & COLOR LEGEND", [
                 (
@@ -3338,7 +3445,12 @@ class TUIRenderer:
 
         if not geometry.is_valid:
             if "root" in windows:
-                self.render_undersized(windows["root"], geometry.term_height, geometry.term_width)
+                self.render_undersized(
+                    windows["root"],
+                    geometry.term_height,
+                    geometry.term_width,
+                    layout_mode=geometry.layout_mode,
+                )
             return
 
         if "header" in windows:

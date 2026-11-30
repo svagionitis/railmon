@@ -37,6 +37,7 @@ from railmon.cli.parser import build_parser
 from railmon.domain import (
     DeadbandFilterMode,
     GlyphMode,
+    LayoutMode,
     OutputVerbosity,
     RecordingMode,
     TelemetrySource,
@@ -127,6 +128,7 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
     if is_tui:
         glyph_mode = GlyphMode.ASCII if getattr(args, "ascii", False) else GlyphMode.AUTO
         theme = getattr(args, "theme", None)
+        is_compact = bool(getattr(args, "compact", False))
         if is_rec:
             tui_kwargs: Dict[str, Any] = {
                 "source": source,
@@ -139,6 +141,8 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
             }
             if theme is not None:
                 tui_kwargs["theme"] = theme
+            if is_compact:
+                tui_kwargs["layout_mode"] = LayoutMode.COMPACT_ROSTER
             _attach_optional_retention_kwargs(args, tui_kwargs)
             run_tui_mode(**tui_kwargs)
         else:
@@ -150,6 +154,8 @@ def _dispatch_cli_mode(args: argparse.Namespace, is_tui: bool) -> int:
             }
             if theme is not None:
                 tui_call_kwargs["theme"] = theme
+            if is_compact:
+                tui_call_kwargs["layout_mode"] = LayoutMode.COMPACT_ROSTER
             run_tui_mode(**tui_call_kwargs)
         return 0
 

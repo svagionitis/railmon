@@ -13,6 +13,7 @@ from typing import Any, Dict, Generator, List, Optional, Tuple
 from railmon.domain import (
     DeadbandFilterMode,
     GlyphMode,
+    LayoutMode,
     OutputVerbosity,
     RailwayAPIError,
     RecordingMode,
@@ -165,6 +166,7 @@ def run_tui_mode(
     glyph_mode: GlyphMode = GlyphMode.AUTO,
     replay_speed: float = 1.0,
     theme: Optional[str] = None,
+    layout_mode: LayoutMode = LayoutMode.FULL,
     # Backward compatibility shims:
     demo: Optional[bool] = None,
     record: Optional[bool] = None,
@@ -289,7 +291,7 @@ def run_tui_mode(
         logger.info("Non-UTF-8 environment or --ascii specified; enabling 7-bit ASCII fallback matrix.")
 
     # 6. Execute curses event loop with terminal protection and fallback
-    view_state = TUIViewState(initial_theme=initial_theme)
+    view_state = TUIViewState(initial_theme=initial_theme, initial_layout=layout_mode)
     fallback_needed = False
     curses_error_cls = getattr(curses, "error", Exception)
     with install_signal_handlers() as stop_event:
@@ -304,6 +306,7 @@ def run_tui_mode(
                 ascii_mode=use_ascii,
                 initial_theme=initial_theme,
                 view_state=view_state,
+                initial_layout=layout_mode,
             )
         except curses_error_cls as exc:
             logger.warning(
