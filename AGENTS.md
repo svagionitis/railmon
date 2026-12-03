@@ -7,8 +7,8 @@
 Authoritative engineering rules and runbooks live under [`.agents/`](./.agents/):
 
 - **Core rules:** [architecture](./.agents/rules/architecture.md), [communication](./.agents/rules/communication.md), [security](./.agents/rules/security-and-data-protection.md), [verification checklist](./.agents/rules/verification-checklist.md)
-- **Domain & file-scoped rules:** [`.agents/rules/`](./.agents/rules/) (26 files; read the relevant subsystem rule before editing)
-- **Workflow skills:** [`.agents/skills/`](./.agents/skills/) (e.g. [`ci-quality-gate`](./.agents/skills/ci-quality-gate/SKILL.md), [`http-api-contract-validator`](./.agents/skills/http-api-contract-validator/SKILL.md), [`static-safety-analyzer`](./.agents/skills/static-safety-analyzer/SKILL.md))
+- **Domain & file-scoped rules:** [`.agents/rules/`](./.agents/rules/) (27 files; read the relevant subsystem rule before editing)
+- **Workflow skills:** [`.agents/skills/`](./.agents/skills/) (e.g. [`bug-fix-regression-guard`](./.agents/skills/bug-fix-regression-guard/SKILL.md), [`feature-regression-guard`](./.agents/skills/feature-regression-guard/SKILL.md), [`ci-quality-gate`](./.agents/skills/ci-quality-gate/SKILL.md), [`http-api-contract-validator`](./.agents/skills/http-api-contract-validator/SKILL.md), [`static-safety-analyzer`](./.agents/skills/static-safety-analyzer/SKILL.md))
 
 ## Key Invariants
 
